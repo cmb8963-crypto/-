@@ -655,9 +655,13 @@ var Core = (function () {
       var amt = num(t.amount);
       var cat = t.category || "לא מסווג";
       var isIncome = t.type === "income";
-      if (isIncome) income += amt; else expense += amt;
-      if (!byCat[cat]) byCat[cat] = { category: cat, group: (cats[cat] && cats[cat].group) || (isIncome ? "income" : "unexpected"), actual: 0, count: 0, budget: cats[cat] ? num(cats[cat].budget) : 0 };
-      byCat[cat].actual = round2(byCat[cat].actual + amt);
+      var group = cats[cat] && cats[cat].group;
+      // money back on an expense (a returned purchase): put in an expense category, it lowers that expense
+      var refund = isIncome && cat !== "לא מסווג" && group && group !== "income" && group !== "business";
+      if (refund) expense -= amt; else if (isIncome) income += amt; else expense += amt;
+      if (!byCat[cat]) byCat[cat] = { category: cat, group: group || (isIncome ? "income" : "unexpected"), actual: 0, count: 0, refunds: 0, budget: cats[cat] ? num(cats[cat].budget) : 0 };
+      byCat[cat].actual = round2(byCat[cat].actual + (refund ? -amt : amt));
+      if (refund) byCat[cat].refunds = round2((byCat[cat].refunds || 0) + amt);
       byCat[cat].count++;
     });
     // budgeted categories with no transactions still appear

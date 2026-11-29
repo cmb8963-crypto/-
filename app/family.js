@@ -23,7 +23,8 @@
     var unc = "לא מסווג";
     return [h`<option value="${unc}" ${!selected || selected === unc ? raw("selected") : ""}>${unc}</option>`].concat(Object.keys(groups).map(function (g) {
       return h`<optgroup label="${C.FAMILY_GROUPS[g] || g}">${UI.options(groups[g].filter(function (n) { return n !== unc; }), selected)}</optgroup>`;
-    })).concat([h`<option value="__new">➕ קטגוריה חדשה...</option>`]);
+    })).concat(type === "income" ? [h`<optgroup label="↩ החזר על הוצאה (מקטין את ההוצאה)">${UI.options(cats().filter(function (c) { return c.group !== "income" && c.group !== "business" && c.name !== "לא מסווג"; }).map(function (c) { return [c.name, "↩ " + c.name]; }), selected)}</optgroup>`] : [])
+      .concat([h`<option value="__new">➕ קטגוריה חדשה...</option>`]);
   }
   function bizCats() { return C.businessCats(App.settings()); }
   function bizGroupCats() { var m = {}; (App.db.family_categories || []).forEach(function (c) { if (c.group === "business") m[c.name] = true; }); return m; }
@@ -142,7 +143,7 @@
           ${rows.map(function (r) {
             var cls = r.over ? "bad" : r.pct > .85 ? "warn" : "good";
             return h`<tr class="click ${r.over ? "flag-bad" : ""}" data-act="fCat" data-cat="${r.category}"><td>${r.category}${r.over ? h` <span class="badge bad">חריגה</span>` : ""}</td>
-              <td class="n">${C.fmtMoney(r.actual)}${r.budget ? h`<span class="small muted"> / ${C.fmtMoney(r.budget)}</span>` : ""}</td>
+              <td class="n">${C.fmtMoney(r.actual)}${r.budget ? h`<span class="small muted"> / ${C.fmtMoney(r.budget)}</span>` : ""}${r.refunds ? h`<div class="small t-good">כולל החזרים ${C.fmtMoney(r.refunds)}</div>` : ""}</td>
               <td style="width:30%">${r.budget && g !== "income" ? UI.bar(r.pct, cls) : ""}</td>
               <td class="nowrap" style="width:1%">${r.category !== "לא מסווג" ? h`<button class="btn btn-ghost btn-xs" data-act="editCatName" data-cat="${r.category}" title="עריכת הקטגוריה: שם, קבוצה, תקציב" aria-label="עריכת קטגוריה">✎</button>` : ""}</td></tr>`;
           })}</tbody></table></div>`;
@@ -248,6 +249,8 @@
         ${Object.keys(groups).length ? Object.keys(C.FAMILY_GROUPS).filter(function (g) { return groups[g]; }).map(function (g) {
           return h`<div class="small muted" style="margin:12px 0 6px">${C.FAMILY_GROUPS[g]}</div><div class="chips">${groups[g].map(function (n) { return h`<button type="button" class="chip" data-pick="${n}">${n}</button>`; })}</div>`;
         }) : h`<p class="small muted" style="margin-top:12px">עוד אין קטגוריות - צרו את הראשונה כאן למטה.</p>`}
+        ${t.type === "income" && cats().some(function (c) { return c.group !== "income" && c.group !== "business"; }) ? h`<div class="small muted" style="margin:12px 0 6px">↩ החזר על הוצאה (למשל קנייה שהוחזרה) - מקטין את ההוצאה בקטגוריה</div>
+          <div class="chips">${cats().filter(function (c) { return c.group !== "income" && c.group !== "business" && c.name !== "לא מסווג"; }).map(function (c) { return h`<button type="button" class="chip" data-pick="${c.name}">↩ ${c.name}</button>`; })}</div>` : ""}
         <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap">
           <input type="text" id="sortNew" placeholder="קטגוריה חדשה, למשל: מזון" style="flex:1;min-width:180px">
           <select id="sortGroup" style="width:auto">${UI.options(Object.keys(C.FAMILY_GROUPS).filter(function (g) { return t.type === "income" ? (g === "income" || g === "business") : g !== "income"; }).map(function (g) { return [g, C.FAMILY_GROUPS[g]]; }), t.type === "income" ? "income" : "current")}</select>
