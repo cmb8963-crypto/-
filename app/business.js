@@ -426,11 +426,41 @@
     </div>
     <div class="card section"><div class="card-title"><h3>כרטסת - חיובים מול תשלומים</h3><span class="sub">כל חיוב נוצר אוטומטית מסטטוס הפגישות, הסלים והחיובים החד-פעמיים</span></div>
       <div class="table-wrap"><table class="t ledger"><thead><tr><th>תאריך</th><th>פירוט</th><th class="n">חיוב</th><th class="n">תשלום</th></tr></thead><tbody>
-      ${a.chargeLines.map(function (l) { return { d: l.date, t: l.label, c: l.amount }; }).concat(a.payments.map(function (p) { return { d: p.date, t: "תשלום - " + (C.PAY_METHODS[p.method] || ""), p: C.num(p.amount) }; }))
+      ${a.chargeLines.map(function (l) { return { d: l.date, t: l.label, c: l.amount, m: l.kind === "monthly" ? l.month : "" }; }).concat(a.payments.map(function (p) { return { d: p.date, t: "תשלום - " + (C.PAY_METHODS[p.method] || ""), p: C.num(p.amount) }; }))
         .sort(function (x, y) { return String(x.d || "").localeCompare(String(y.d || "")); })
-        .map(function (l) { return h`<tr><td>${C.fmtDate(l.d) || "—"}</td><td>${l.t}</td><td class="n">${l.c !== undefined ? C.fmtMoney(l.c) : ""}</td><td class="n neg">${l.p !== undefined ? C.fmtMoney(l.p) : ""}</td></tr>`; })}
+        .map(function (l) { return h`<tr><td>${C.fmtDate(l.d) || "—"}</td><td>${l.t}${l.m ? h` <button class="btn btn-ghost btn-xs" data-act="monthFee" data-client="${c.id}" data-m="${l.m}" title="שינוי הסכום לחודש הזה" aria-label="שינוי סכום">✎</button>` : ""}</td><td class="n">${l.c !== undefined ? C.fmtMoney(l.c) : ""}</td><td class="n neg">${l.p !== undefined ? C.fmtMoney(l.p) : ""}</td></tr>`; })}
       </tbody><tfoot><tr><td colspan="2">${a.balance > 0.5 ? "יתרת חוב" : a.balance < -0.5 ? "יתרת זכות" : "מאוזן"}</td><td class="n">${C.fmtMoney(a.totalCharges)}</td><td class="n">${C.fmtMoney(a.totalPaid)}</td></tr></tfoot></table></div></div>`;
   }
+
+  // Change the monthly fee for one month, or from that month on (earlier months keep their price).
+  Actions.monthFee = function (t) {
+    var c = App.client(t.dataset.client), mk = t.dataset.m;
+    var ov = C.monthlyOverrides(c), cur = ov[mk] !== undefined ? C.num(ov[mk]) : C.num(c.monthlyFee);
+    var m = UI.modal({ title: "ליווי חודשי - " + C.monthLabel(mk),
+      body: h`<label class="field"><span>סכום לחודש ${C.monthLabel(mk)} ₪</span><input type="number" id="mfAmt" value="${cur}" min="0"></label>
+        <label class="check" style="margin-top:12px"><input type="radio" name="mfScope" value="one" checked> רק לחודש הזה</label>
+        <label class="check" style="margin-top:6px"><input type="radio" name="mfScope" value="on"> מהחודש הזה והלאה (המחיר החודשי הקבוע ישתנה; החודשים שלפני נשארים כמו שהיו)</label>
+        ${ov[mk] !== undefined ? h`<p class="small muted" style="margin-top:10px">כרגע: מחיר מיוחד לחודש הזה. <a href="#" data-reset>חזרה למחיר הרגיל (${C.fmtMoney(c.monthlyFee)})</a></p>` : ""}`,
+      foot: h`<button class="btn btn-primary" data-ok>שמירה</button><button class="btn btn-outline" data-close>ביטול</button>` });
+    async function save(newOv, extra) {
+      var row = Object.assign({ id: c.id, monthlyOverrides: JSON.stringify(newOv) }, extra || {});
+      m.close();
+      await App.save("clients", [row], { msg: "עודכן" });
+    }
+    var rs = m.$("[data-reset]");
+    if (rs) rs.addEventListener("click", function (e) { e.preventDefault(); var o = Object.assign({}, ov); delete o[mk]; save(o); });
+    m.$("[data-ok]").addEventListener("click", function () {
+      var amt = C.num(m.$("#mfAmt").value);
+      if (amt < 0) { UI.toast("סכום לא תקין", true); return; }
+      var scope = m.$("[name=mfScope]:checked").value, o = Object.assign({}, ov);
+      if (scope === "one") { o[mk] = amt; save(o); return; }
+      // from this month on: freeze every earlier billed month at the price it had, then change the fee
+      var a = C.clientAccount(App.db, c.id);
+      a.chargeLines.forEach(function (l) { if (l.kind === "monthly" && l.month < mk && o[l.month] === undefined) o[l.month] = l.amount; });
+      Object.keys(o).forEach(function (k) { if (k >= mk) delete o[k]; });
+      save(o, { monthlyFee: amt });
+    });
+  };
 
   function tabSummaries(c, a) {
     var sums = (App.db.summaries || []).filter(function (s) { return s.clientId === c.id; })

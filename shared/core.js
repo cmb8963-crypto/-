@@ -328,9 +328,11 @@ var Core = (function () {
         amount: p.price, kind: "package", packageId: p.id });
     });
     if (model === "monthly") {
+      var ov = monthlyOverrides(client);
       monthlyMonths(client, overflowSessions, now).forEach(function (mk) {
-        chargeLines.push({ date: mk + "-01", label: "ליווי חודשי - " + monthLabel(mk) + " (1-" + daysInMonth(mk) + " בחודש)",
-          amount: num(client.monthlyFee), kind: "monthly" });
+        var special = ov[mk] !== undefined;
+        chargeLines.push({ date: mk + "-01", label: "ליווי חודשי - " + monthLabel(mk) + " (1-" + daysInMonth(mk) + " בחודש)" + (special && num(ov[mk]) !== num(client.monthlyFee) ? " - מחיר מיוחד" : ""),
+          amount: special ? num(ov[mk]) : num(client.monthlyFee), kind: "monthly", month: mk });
       });
     } else {
       overflowSessions.forEach(function (s) {
@@ -426,6 +428,12 @@ var Core = (function () {
    * while the accompaniment is ongoing. Without a start month, it starts at the first
    * meeting. A meeting outside that period still counts its own month.
    */
+  // Price set for a specific month of the monthly accompaniment: { "2026-10": 800, ... }
+  function monthlyOverrides(client) {
+    var v = client && client.monthlyOverrides;
+    if (typeof v === "string") { try { v = JSON.parse(v); } catch (e) { v = null; } }
+    return v && typeof v === "object" ? v : {};
+  }
   function monthlyMonths(client, sessions, now) {
     var months = {};
     (sessions || []).forEach(function (s) { if (s.date) months[monthKey(s.date)] = true; });
@@ -873,7 +881,7 @@ var Core = (function () {
     thisMonth: thisMonth, addMonths: addMonths, daysInMonth: daysInMonth, fmtDate: fmtDate, fmtTime: fmtTime,
     fmtMoney: fmtMoney, monthLabel: monthLabel, byId: byId, bool: bool, settingsOf: settingsOf,
     monthlySessionTarget: monthlySessionTarget, sessionUnits: sessionUnits, sessionsOf: sessionsOf,
-    clientAccount: clientAccount, allAccounts: allAccounts, monthlyMonths: monthlyMonths, expensesForMonth: expensesForMonth,
+    clientAccount: clientAccount, allAccounts: allAccounts, monthlyMonths: monthlyMonths, monthlyOverrides: monthlyOverrides, expensesForMonth: expensesForMonth,
     businessMonth: businessMonth, kpi: kpi, categorize: categorize, classify: classify, isCardBill: isCardBill, matchClientPayments: matchClientPayments, matchTransfers: matchTransfers,
     BRANCH_CATEGORY: BRANCH_CATEGORY, familyMonth: familyMonth,
     loansSummary: loansSummary, txFingerprint: txFingerprint, freeSlots: freeSlots, hmToMin: hmToMin,
