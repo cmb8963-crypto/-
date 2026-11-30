@@ -440,8 +440,8 @@ var App = (function () {
     return h`<div class="page-head"><div><h1>אבחון</h1><div class="sub">כלי האבחון "מי מנהל את מי?" והדשבורד שלו</div></div></div>
     <div class="grid grid-3">
       <div class="card diag-card"><div class="ic">🧭</div><h3>דף האבחון</h3>
-        <p class="small muted">15 שאלות לזיהוי היכולות והחוזקות של בעל העסק, כולל תוצאה ו"חתירה למיקוד". זה הדף הציבורי שבכתובת הראשית של האתר.</p>
-        <div class="row"><a class="btn btn-primary" href="../" target="_blank" rel="noopener">פתיחת האבחון</a><button class="btn btn-outline" data-act="copyLink" data-url="${settings().siteUrl}/">העתקת קישור</button></div></div>
+        <p class="small muted">15 שאלות לזיהוי היכולות והחוזקות של בעל העסק, כולל תוצאה ו"חתירה למיקוד". זה הדף הציבורי שבכתובת /diagnosis באתר.</p>
+        <div class="row"><a class="btn btn-primary" href="../diagnosis/" target="_blank" rel="noopener">פתיחת האבחון</a><button class="btn btn-outline" data-act="copyLink" data-url="${settings().siteUrl}/diagnosis/">העתקת קישור</button></div></div>
       <div class="card diag-card"><div class="ic">📊</div><h3>דשבורד האבחון</h3>
         <p class="small muted">כניסות, התחלות וסיומים של האבחון, ופרטי המשיבים - מתוך הגיליון המחובר לאבחון.</p>
         <div class="row"><a class="btn btn-primary" href="../dashboard/" target="_blank" rel="noopener">פתיחת הדשבורד</a></div></div>
@@ -449,7 +449,7 @@ var App = (function () {
         <p class="small muted">האבחון והמערכת יושבים באותו אתר ובאותה תשתית, כך שאפשר בהמשך לחבר משיב שסיים אבחון ישירות לכרטיס לקוח חדש במערכת.</p></div>
     </div>
     <div class="card section"><div class="card-title"><h3>תצוגה מקדימה</h3></div>
-      <iframe src="../" title="דף האבחון" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:12px;background:#fff" loading="lazy" referrerpolicy="no-referrer"></iframe></div>`;
+      <iframe src="../diagnosis/" title="דף האבחון" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:12px;background:#fff" loading="lazy" referrerpolicy="no-referrer"></iframe></div>`;
   };
   Actions.copyLink = function (t) {
     navigator.clipboard.writeText(t.dataset.url).then(function () { UI.toast("הקישור הועתק"); });
