@@ -257,7 +257,7 @@
           <button type="button" class="btn btn-primary btn-sm" id="sortAdd">יצירה ושיוך</button></div>
         ${key ? h`<label class="check" style="margin-top:12px"><input type="checkbox" id="sortRemember" checked> לזכור: כל תנועה שמכילה <b>${key}</b> תסווג כך גם בעתיד${same ? " (וגם " + same + " נוספות עכשיו)" : ""}</label>` : ""}
         <div class="row" style="margin-top:14px;gap:8px">
-          ${t.type === "expense" ? h`<button type="button" class="btn btn-outline btn-sm" id="sortBiz">💼 הוצאה של העסק</button>` : ""}
+          ${t.type === "expense" ? h`<button type="button" class="btn btn-outline btn-sm" id="sortBiz">💼 הוצאה של העסק</button>` : h`<button type="button" class="btn btn-outline btn-sm" id="sortBizIn" title="תשלום מלקוחות שכבר רשום בלשונית העסק (למשל הפקדת מזומן או שיקים)">💼 הכנסה מהעסק</button>`}
           <button type="button" class="btn btn-outline btn-sm" id="sortNot" title="החזר מחבר, העברה בין חשבונות, הלוואה שחזרה">⊘ לא הכנסה ולא הוצאה</button>
           <button type="button" class="btn btn-ghost btn-sm" id="sortSkip">דלג ←</button></div>`);
       async function assign(name) {
@@ -282,6 +282,12 @@
       m.$("#sortAdd").addEventListener("click", addNew);
       m.$("#sortNew").addEventListener("keydown", function (e) { if (e.key === "Enter") addNew(); });
       m.$("#sortSkip").addEventListener("click", function () { skipped[t.id] = true; show(); });
+      var bzi = m.$("#sortBizIn");
+      if (bzi) bzi.addEventListener("click", async function () {
+        var hit = C.matchClientPayments(App.db, [t], 14)[0];
+        await App.save("family_tx", [{ id: t.id, business: "true", paymentId: hit ? hit.id : "", matchNote: hit ? "תשלום של " + App.clientName(hit.clientId) + " מ-" + C.fmtDate(hit.date) : "" }], { toast: false, silent: true });
+        show();
+      });
       m.$("#sortNot").addEventListener("click", async function () { await App.save("family_tx", [{ id: t.id, excluded: "true" }], { toast: false, silent: true }); show(); });
       var bz = m.$("#sortBiz");
       if (bz) bz.addEventListener("click", function () {
@@ -378,7 +384,9 @@
           <td>${C.bool(t.business)
             ? h`<span class="badge gold" title="כבר נספר בעסק - לא נספר שוב במשפחה">💼 ${t.type === "income" ? "הכנסה מהעסק" : "עסק · " + (t.businessCategory || "שונות")}${t.matchNote ? " · " + t.matchNote : ""}</span>
                <button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="להחזיר לתקציב המשפחה">↩</button>`
-            : h`<select data-change="fSetCat" data-id="${t.id}" style="min-height:32px;padding:4px 6px;font-size:12.5px">${catOptions(t.category || "לא מסווג", t.type)}</select>`}</td></tr>`;
+            : h`<div class="row" style="gap:4px;flex-wrap:nowrap"><select data-change="fSetCat" data-id="${t.id}" style="min-height:32px;padding:4px 6px;font-size:12.5px">${catOptions(t.category || "לא מסווג", t.type)}</select>
+                <button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="${t.type === "income" ? "הכנסה מהעסק - כבר רשומה בלשונית העסק" : "הוצאה של העסק"}" aria-label="עסק">💼</button>
+                <button class="btn btn-ghost btn-xs" data-act="txSkip" data-id="${t.id}" title="${C.bool(t.excluded) ? "לספור שוב" : "לא הכנסה ולא הוצאה"}" aria-label="לא לספור">${C.bool(t.excluded) ? "↺" : "⊘"}</button></div>`}</td></tr>`;
       })}</tbody></table></div>`;
     }) : h`<div class="empty">אין תנועות בקטגוריה הזו ב-${year}</div>`}
     </div>`;
