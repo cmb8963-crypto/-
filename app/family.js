@@ -331,19 +331,21 @@
     var year = ui.catYear || String(new Date().getFullYear());
     var list = cats();
     var used = {};
-    (App.db.family_tx || []).forEach(function (t) { if (String(t.date).slice(0, 4) === year) used[t.category || "לא מסווג"] = (used[t.category || "לא מסווג"] || 0) + 1; });
+    var BIZ = "💼 של העסק";
+    function catOf(t) { return C.bool(t.business) ? BIZ : (t.category || "לא מסווג"); }
+    (App.db.family_tx || []).forEach(function (t) { if (String(t.date).slice(0, 4) === year) used[catOf(t)] = (used[catOf(t)] || 0) + 1; });
     var cat = ui.yearCat || Object.keys(used).sort(function (a, b) { return used[b] - used[a]; })[0] || "לא מסווג";
     var all = cat === "__all";   // every category - useful with the search (e.g. all electricity bills)
     var q = String(ui.yearSearch || "").trim().toLowerCase();
     var tx = (App.db.family_tx || []).filter(function (t) {
-      return String(t.date).slice(0, 4) === year && (all || (t.category || "לא מסווג") === cat) && (!q || String(t.description || "").toLowerCase().indexOf(q) !== -1);
+      return String(t.date).slice(0, 4) === year && (all || catOf(t) === cat) && (!q || String(t.description || "").toLowerCase().indexOf(q) !== -1);
     }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
     // with "all categories": how the found transactions split between categories
     var split = {};
-    if (all) tx.forEach(function (t) { var k = C.bool(t.business) ? "💼 עסק" : (t.category || "לא מסווג"); split[k] = (split[k] || 0) + (C.bool(t.excluded) ? 0 : (t.type === "income" ? -1 : 1) * C.num(t.amount)); });
+    if (all) tx.forEach(function (t) { var k = catOf(t); split[k] = (split[k] || 0) + (C.bool(t.excluded) ? 0 : (t.type === "income" ? -1 : 1) * C.num(t.amount)); });
     var byMonth = {};
     tx.forEach(function (t) { (byMonth[C.monthKey(t.date)] = byMonth[C.monthKey(t.date)] || []).push(t); });
-    function signed(t) { return C.bool(t.excluded) || C.bool(t.business) ? 0 : (t.type === "income" ? -1 : 1) * C.num(t.amount); }
+    function signed(t) { return C.bool(t.excluded) ? 0 : (t.type === "income" ? -1 : 1) * C.num(t.amount); }
     var total = tx.reduce(function (s, t) { return s + signed(t); }, 0);
     var sel = ui.yearSel || {};
     var nSel = tx.filter(function (t) { return sel[t.id]; }).length;
@@ -373,7 +375,10 @@
           <td class="nowrap small">${C.fmtDate(t.date)}</td>
           <td>${t.description}<div class="small muted">${[t.account, t.note, t.notes].filter(Boolean).join(" · ")}${C.bool(t.excluded) ? " · לא נספר" : ""}</div></td>
           <td class="n ${t.type === "income" ? "t-good" : ""}">${t.type === "income" ? "+" : ""}${C.fmtMoney(t.amount)}</td>
-          <td><select data-change="fSetCat" data-id="${t.id}" style="min-height:32px;padding:4px 6px;font-size:12.5px">${catOptions(t.category || "לא מסווג", t.type)}</select></td></tr>`;
+          <td>${C.bool(t.business)
+            ? h`<span class="badge gold" title="כבר נספר בעסק - לא נספר שוב במשפחה">💼 ${t.type === "income" ? "הכנסה מהעסק" : "עסק · " + (t.businessCategory || "שונות")}${t.matchNote ? " · " + t.matchNote : ""}</span>
+               <button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="להחזיר לתקציב המשפחה">↩</button>`
+            : h`<select data-change="fSetCat" data-id="${t.id}" style="min-height:32px;padding:4px 6px;font-size:12.5px">${catOptions(t.category || "לא מסווג", t.type)}</select>`}</td></tr>`;
       })}</tbody></table></div>`;
     }) : h`<div class="empty">אין תנועות בקטגוריה הזו ב-${year}</div>`}
     </div>`;
