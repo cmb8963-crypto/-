@@ -333,10 +333,14 @@
     var used = {};
     (App.db.family_tx || []).forEach(function (t) { if (String(t.date).slice(0, 4) === year) used[t.category || "לא מסווג"] = (used[t.category || "לא מסווג"] || 0) + 1; });
     var cat = ui.yearCat || Object.keys(used).sort(function (a, b) { return used[b] - used[a]; })[0] || "לא מסווג";
+    var all = cat === "__all";   // every category - useful with the search (e.g. all electricity bills)
     var q = String(ui.yearSearch || "").trim().toLowerCase();
     var tx = (App.db.family_tx || []).filter(function (t) {
-      return String(t.date).slice(0, 4) === year && (t.category || "לא מסווג") === cat && (!q || String(t.description || "").toLowerCase().indexOf(q) !== -1);
+      return String(t.date).slice(0, 4) === year && (all || (t.category || "לא מסווג") === cat) && (!q || String(t.description || "").toLowerCase().indexOf(q) !== -1);
     }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    // with "all categories": how the found transactions split between categories
+    var split = {};
+    if (all) tx.forEach(function (t) { var k = C.bool(t.business) ? "💼 עסק" : (t.category || "לא מסווג"); split[k] = (split[k] || 0) + (C.bool(t.excluded) ? 0 : (t.type === "income" ? -1 : 1) * C.num(t.amount)); });
     var byMonth = {};
     tx.forEach(function (t) { (byMonth[C.monthKey(t.date)] = byMonth[C.monthKey(t.date)] || []).push(t); });
     function signed(t) { return C.bool(t.excluded) || C.bool(t.business) ? 0 : (t.type === "income" ? -1 : 1) * C.num(t.amount); }
@@ -350,10 +354,12 @@
     Object.keys(used).forEach(function (k) { if (catList.indexOf(k) === -1) catList.push(k); });
     return h`<div class="page-head"><div><h1>קטגוריה לאורך השנה</h1><div class="sub">כל התנועות של קטגוריה אחת, מכל החודשים - אפשר לסמן כמה ולהעביר יחד לקטגוריה אחרת</div></div></div>
     <div class="card"><div class="toolbar">
-      <label class="field" style="min-width:220px"><span>קטגוריה</span><select data-change="yearCat">${UI.options(catList.map(function (n) { return [n, n + (used[n] ? " (" + used[n] + ")" : "")]; }), cat)}</select></label>
+      <label class="field" style="min-width:220px"><span>קטגוריה</span><select data-change="yearCat">${UI.options([["__all", "★ כל הקטגוריות (לחיפוש)"]].concat(catList.map(function (n) { return [n, n + (used[n] ? " (" + used[n] + ")" : "")]; })), cat)}</select></label>
       <label class="field" style="width:auto"><span>שנה</span><select data-change="catYear" style="width:auto">${UI.options(Object.keys(years).sort().reverse(), year)}</select></label>
       <label class="field" style="flex:1;min-width:180px"><span>חיפוש בית עסק</span><input type="search" value="${ui.yearSearch || ""}" data-change="yearSearch" placeholder="למשל: חשמל"></label>
     </div>
+    ${all && !q ? h`<p class="small muted" style="margin-top:10px">טיפ: כתבו בחיפוש שם של בית עסק (למשל "חשמל") כדי לראות את כל החיובים שלו, בכל הקטגוריות.</p>` : ""}
+    ${all && Object.keys(split).length > 1 ? h`<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><span class="small muted">מתחלק ל:</span>${Object.keys(split).map(function (k) { return h`<span class="badge">${k} · ${C.fmtMoney(split[k])}</span>`; })}</div>` : ""}
     <div class="row" style="margin:12px 0;gap:10px;flex-wrap:wrap"><span class="badge info">${tx.length} תנועות</span><span>סה"כ בשנה: <b>${C.fmtMoney(total)}</b></span>
       <span class="grow"></span>
       <button class="btn btn-ghost btn-sm" data-act="yearSelAll">${nSel === tx.length && tx.length ? "ביטול הסימון" : "סימון הכל"}</button>
