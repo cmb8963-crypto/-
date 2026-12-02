@@ -708,12 +708,18 @@ var Core = (function () {
     (txs || []).forEach(function (t, i) {
       if (t.type !== "income" || bool(t.business) || bool(t.excluded) || t.paymentId) return;
       var td = toDate(t.date); if (!td) return;
-      var best = null, bestGap = 1e9;
+      var best = null, bestScore = 1e9;
+      var desc = String(t.description || "");
       (db.payments || []).forEach(function (p) {
         if (used[p.id] || Math.abs(num(p.amount) - num(t.amount)) > 0.009) return;
         var pd = toDate(p.date); if (!pd) return;
         var gap = Math.abs(td - pd) / 864e5;
-        if (gap <= days && gap < bestGap) { best = p; bestGap = gap; }
+        if (gap > days) return;
+        // the client's name in the bank description ("זיכוי ממרכנתיל מהולצמן...") makes it the best candidate
+        var c = byId(db.clients, p.clientId);
+        var named = c && nameTokens(c.name).some(function (w) { return w.length >= 3 && desc.indexOf(w) !== -1; });
+        var score = gap - (named ? 100 : 0);
+        if (score < bestScore) { best = p; bestScore = score; }
       });
       if (best) { used[best.id] = true; out[i] = best; }
     });

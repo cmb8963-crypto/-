@@ -360,7 +360,10 @@
     years[year] = true;
     var catList = list.map(function (c) { return c.name; });
     Object.keys(used).forEach(function (k) { if (catList.indexOf(k) === -1) catList.push(k); });
+    var yearTx = (App.db.family_tx || []).filter(function (t) { return String(t.date).slice(0, 4) === year; });
+    var cand = Object.keys(C.matchClientPayments(App.db, yearTx)).length;
     return h`<div class="page-head"><div><h1>קטגוריה לאורך השנה</h1><div class="sub">כל התנועות של קטגוריה אחת, מכל החודשים - אפשר לסמן כמה ולהעביר יחד לקטגוריה אחרת</div></div></div>
+    ${cand ? h`<div class="aitem warn" style="margin-bottom:12px">🔗 <span>${cand} הפקדות ב-${year} תואמות לתשלומים של לקוחות שכבר רשומים בעסק (אותו סכום, תאריך קרוב).</span><button class="btn btn-primary btn-xs" data-act="matchDepositsYear" data-y="${year}">סימון כולן כ"הכנסה מהעסק"</button></div>` : ""}
     <div class="card"><div class="toolbar">
       <label class="field" style="min-width:220px"><span>קטגוריה</span><select data-change="yearCat">${UI.options([["__all", "★ כל הקטגוריות (לחיפוש)"]].concat(catList.map(function (n) { return [n, n + (used[n] ? " (" + used[n] + ")" : "")]; })), cat)}</select></label>
       <label class="field" style="width:auto"><span>שנה</span><select data-change="catYear" style="width:auto">${UI.options(Object.keys(years).sort().reverse(), year)}</select></label>
@@ -390,6 +393,13 @@
       })}</tbody></table></div>`;
     }) : h`<div class="empty">אין תנועות בקטגוריה הזו ב-${year}</div>`}
     </div>`;
+  };
+  Actions.matchDepositsYear = async function (t) {
+    var list = (App.db.family_tx || []).filter(function (x) { return String(x.date).slice(0, 4) === t.dataset.y; });
+    var hits = C.matchClientPayments(App.db, list);
+    var upd = Object.keys(hits).map(function (k) { var x = list[k], p = hits[k]; return { id: x.id, business: "true", paymentId: p.id, matchNote: "תשלום של " + App.clientName(p.clientId) + " מ-" + C.fmtDate(p.date) }; });
+    if (!upd.length) return;
+    await App.save("family_tx", upd, { msg: upd.length + " הפקדות סומנו כהכנסה מהעסק" });
   };
   Actions.yearCat = function (t) { ui.yearCat = t.value; ui.yearSel = {}; App.render(); };
   Actions.catYear = function (t) { ui.catYear = t.value; ui.yearSel = {}; App.render(); };
