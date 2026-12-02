@@ -164,7 +164,7 @@ var App = (function () {
   var SUBTABS = {
     biz: [["biz/dashboard", "דשבורד"], ["biz/clients", "לקוחות"], ["biz/sessions", "יומן פגישות"], ["biz/payments", "תשלומים"],
       ["biz/pnl", "רווח והפסד"], ["biz/inbox", "בקשות והודעות"]],
-    family: [["family/overview", "סקירה"], ["family/month", "חודש"], ["family/import", "ייבוא דוחות"], ["family/budget", "תקציב וקטגוריות"],
+    family: [["family/overview", "סקירה"], ["family/month", "חודש"], ["family/cat", "לפי קטגוריה"], ["family/import", "ייבוא דוחות"], ["family/budget", "תקציב וקטגוריות"],
       ["family/rules", "חוקי סיווג"], ["family/loans", "משכנתאות והלוואות"]],
     diag: [],
     newsletter: [],

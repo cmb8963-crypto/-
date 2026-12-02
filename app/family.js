@@ -325,6 +325,76 @@
   }
   Actions.fShowBiz = function () { ui.showBiz = !ui.showBiz; App.render(); };
   Actions.fGoMonth = function (t) { ui.month = t.dataset.m; ui.catFilter = ""; App.render(); };
+  // ================================================================ one category, the whole year
+  // Every transaction of one category across the year, grouped by month, with bulk re-categorising.
+  Pages["family/cat"] = function () {
+    var year = ui.catYear || String(new Date().getFullYear());
+    var list = cats();
+    var used = {};
+    (App.db.family_tx || []).forEach(function (t) { if (String(t.date).slice(0, 4) === year) used[t.category || "לא מסווג"] = (used[t.category || "לא מסווג"] || 0) + 1; });
+    var cat = ui.yearCat || Object.keys(used).sort(function (a, b) { return used[b] - used[a]; })[0] || "לא מסווג";
+    var q = String(ui.yearSearch || "").trim().toLowerCase();
+    var tx = (App.db.family_tx || []).filter(function (t) {
+      return String(t.date).slice(0, 4) === year && (t.category || "לא מסווג") === cat && (!q || String(t.description || "").toLowerCase().indexOf(q) !== -1);
+    }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    var byMonth = {};
+    tx.forEach(function (t) { (byMonth[C.monthKey(t.date)] = byMonth[C.monthKey(t.date)] || []).push(t); });
+    function signed(t) { return C.bool(t.excluded) || C.bool(t.business) ? 0 : (t.type === "income" ? -1 : 1) * C.num(t.amount); }
+    var total = tx.reduce(function (s, t) { return s + signed(t); }, 0);
+    var sel = ui.yearSel || {};
+    var nSel = tx.filter(function (t) { return sel[t.id]; }).length;
+    var years = {};
+    (App.db.family_tx || []).forEach(function (t) { if (t.date) years[String(t.date).slice(0, 4)] = true; });
+    years[year] = true;
+    var catList = list.map(function (c) { return c.name; });
+    Object.keys(used).forEach(function (k) { if (catList.indexOf(k) === -1) catList.push(k); });
+    return h`<div class="page-head"><div><h1>קטגוריה לאורך השנה</h1><div class="sub">כל התנועות של קטגוריה אחת, מכל החודשים - אפשר לסמן כמה ולהעביר יחד לקטגוריה אחרת</div></div></div>
+    <div class="card"><div class="toolbar">
+      <label class="field" style="min-width:220px"><span>קטגוריה</span><select data-change="yearCat">${UI.options(catList.map(function (n) { return [n, n + (used[n] ? " (" + used[n] + ")" : "")]; }), cat)}</select></label>
+      <label class="field" style="width:auto"><span>שנה</span><select data-change="catYear" style="width:auto">${UI.options(Object.keys(years).sort().reverse(), year)}</select></label>
+      <label class="field" style="flex:1;min-width:180px"><span>חיפוש בית עסק</span><input type="search" value="${ui.yearSearch || ""}" data-change="yearSearch" placeholder="למשל: חשמל"></label>
+    </div>
+    <div class="row" style="margin:12px 0;gap:10px;flex-wrap:wrap"><span class="badge info">${tx.length} תנועות</span><span>סה"כ בשנה: <b>${C.fmtMoney(total)}</b></span>
+      <span class="grow"></span>
+      <button class="btn btn-ghost btn-sm" data-act="yearSelAll">${nSel === tx.length && tx.length ? "ביטול הסימון" : "סימון הכל"}</button>
+      <select id="yearMoveTo" style="width:auto;min-width:190px" aria-label="להעביר לקטגוריה">${catOptions("", "")}</select>
+      <button class="btn btn-primary btn-sm" data-act="yearMove" ${nSel ? "" : raw("disabled")}>העברת ${nSel} מסומנות</button></div>
+    ${Object.keys(byMonth).length ? Object.keys(byMonth).sort().map(function (mk) {
+      var rows = byMonth[mk], sum = rows.reduce(function (s, t) { return s + signed(t); }, 0);
+      return h`<h4 class="small muted" style="margin:16px 0 6px">${C.monthLabel(mk)} · ${C.fmtMoney(sum)}</h4>
+      <div class="table-wrap"><table class="t"><tbody>${rows.map(function (t) {
+        return h`<tr style="${C.bool(t.excluded) ? "opacity:.5" : ""}"><td style="width:1%"><input type="checkbox" data-change="yearSel" data-id="${t.id}" ${sel[t.id] ? raw("checked") : ""} aria-label="סימון"></td>
+          <td class="nowrap small">${C.fmtDate(t.date)}</td>
+          <td>${t.description}<div class="small muted">${[t.account, t.note, t.notes].filter(Boolean).join(" · ")}${C.bool(t.excluded) ? " · לא נספר" : ""}</div></td>
+          <td class="n ${t.type === "income" ? "t-good" : ""}">${t.type === "income" ? "+" : ""}${C.fmtMoney(t.amount)}</td>
+          <td><select data-change="fSetCat" data-id="${t.id}" style="min-height:32px;padding:4px 6px;font-size:12.5px">${catOptions(t.category || "לא מסווג", t.type)}</select></td></tr>`;
+      })}</tbody></table></div>`;
+    }) : h`<div class="empty">אין תנועות בקטגוריה הזו ב-${year}</div>`}
+    </div>`;
+  };
+  Actions.yearCat = function (t) { ui.yearCat = t.value; ui.yearSel = {}; App.render(); };
+  Actions.catYear = function (t) { ui.catYear = t.value; ui.yearSel = {}; App.render(); };
+  Actions.yearSearch = function (t) { ui.yearSearch = t.value; App.render(); };
+  Actions.yearSel = function (t) { ui.yearSel = ui.yearSel || {}; if (t.checked) ui.yearSel[t.dataset.id] = true; else delete ui.yearSel[t.dataset.id]; App.render(); };
+  Actions.yearSelAll = function () {
+    var ids = UI.$$("[data-change=yearSel]").map(function (x) { return x.dataset.id; });
+    var all = ids.length && ids.every(function (id) { return (ui.yearSel || {})[id]; });
+    ui.yearSel = {};
+    if (!all) ids.forEach(function (id) { ui.yearSel[id] = true; });
+    App.render();
+  };
+  Actions.yearMove = function () {
+    var to = UI.$("#yearMoveTo").value;
+    var ids = Object.keys(ui.yearSel || {});
+    if (!ids.length) return;
+    async function moveTo(name) {
+      await App.save("family_tx", ids.map(function (id) { return { id: id, category: name }; }), { msg: ids.length + " תנועות הועברו ל" + name });
+      ui.yearSel = {};
+      App.render();
+    }
+    if (to === "__new") { catForm(null, { onSaved: moveTo }); return; }
+    moveTo(to);
+  };
   Actions.fCat = function (t) { ui.catFilter = ui.catFilter === t.dataset.cat ? "" : t.dataset.cat; App.render(); };
   Actions.fTxSearch = function (t) { ui.txSearch = t.value; App.render(); };
   Actions.fAcc = function (t) { ui.accFilter = t.value; App.render(); };
