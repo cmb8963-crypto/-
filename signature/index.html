@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>חתימת מייל</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f4f1ea;margin:0;padding:40px 16px;color:#1d2b45}
+.wrap{max-width:640px;margin:0 auto}
+.card{background:#fff;border-radius:12px;padding:32px;box-shadow:0 2px 10px rgba(0,0,0,.06);margin-bottom:24px}
+h1{font-size:22px;margin:0 0 8px}
+p{line-height:1.6}
+button{background:#1d2b45;color:#fff;border:0;border-radius:8px;padding:14px 28px;font-size:17px;cursor:pointer}
+#ok{color:#2e7d32;font-weight:bold;margin-right:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="card">
+<h1>החתימה החדשה</h1>
+<p>לוחצים על הכפתור "העתק חתימה", ואז מדביקים בהגדרות החתימה של Gmail.</p>
+<button id="copy" type="button">העתק חתימה</button><span id="ok"></span>
+</div>
+<div class="card">
+<div id="sig"><table cellpadding="0" cellspacing="0" border="0" dir="rtl" style="font-family:Arial,Helvetica,sans-serif;border-collapse:collapse"><tr><td align="center" style="padding:0 0 10px 0"><a href="https://chaimbreuer.co.il/" style="display:inline-block;background-color:#C9A86A;color:#1d2b45;font-size:16px;font-weight:bold;text-decoration:none;padding:13px 26px;border-radius:6px;border:1px solid #C9A86A">מה הצעד הבא שלך בדרך לצמיחה עסקית? ←</a></td></tr><tr><td align="center"><a href="https://coaching.azilber10.co.il/coaches/%D7%97%D7%99%D7%99%D7%9D-%D7%9E%D7%90%D7%99%D7%A8-%D7%91%D7%A8%D7%95%D7%99%D7%A2%D7%A8" style="color:#8a6d3b;font-size:14px;text-decoration:underline">הפרופיל המקצועי שלי באתר זילבר ←</a></td></tr></table></div>
+</div>
+</div>
+<script>
+document.getElementById('copy').addEventListener('click', async function () {
+  var el = document.getElementById('sig'), ok = document.getElementById('ok');
+  try {
+    var html = el.innerHTML;
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([html], {type: 'text/html'}),
+      'text/plain': new Blob([el.innerText], {type: 'text/plain'})
+    })]);
+  } catch (e) {
+    var r = document.createRange(); r.selectNode(el);
+    var s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    document.execCommand('copy'); s.removeAllRanges();
+  }
+  ok.textContent = '✓ הועתק! עכשיו הדבק ב-Gmail';
+});
+</script>
+</body>
+</html>
