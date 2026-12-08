@@ -1091,12 +1091,12 @@
     // Year totals count months up to today; later months are a forecast of recurring costs.
     var nowMk = C.thisMonth();
     var tot = { held: 0, col: 0, exp: 0, net: 0 };
-    bms.forEach(function (b) { if (b.month > nowMk) return; tot.held += b.heldCount; tot.col += b.collected; tot.exp += b.expenseTotal; tot.net += b.net; });
+    bms.forEach(function (b) { if (b.month > nowMk) return; tot.held += b.heldCount; tot.col += b.income; tot.exp += b.expenseTotal; tot.net += b.net; });
     var cur = C.businessMonth(db, ui.pnlMonth);
     var yearOpts = [];
     for (var y = new Date().getFullYear() + 1; y >= 2024; y--) yearOpts.push(String(y));
     return h`<div class="page-head"><div><h1>רווח והפסד - הקליניקה</h1><div class="sub">גבייה בפועל פחות הוצאות העסק = רווח נקי${C.bool(st.familyIncludeBusiness) ? " · הרווח הנקי מוזרם אוטומטית לכלכלת המשפחה" : ""}</div></div>
-      <div class="row"><select data-change="pnlYear" aria-label="שנה" style="width:auto">${UI.options(yearOpts, ui.pnlYear)}</select><button class="btn btn-primary btn-sm" data-act="newExpense">+ הוצאה</button></div></div>
+      <div class="row"><select data-change="pnlYear" aria-label="שנה" style="width:auto">${UI.options(yearOpts, ui.pnlYear)}</select><button class="btn btn-outline btn-sm" data-act="newOtherIncome">+ הכנסה אחרת</button><button class="btn btn-primary btn-sm" data-act="newExpense">+ הוצאה</button></div></div>
     <div class="grid grid-4"><div class="tile"><div class="lbl">גבייה ${ui.pnlYear} (עד היום)</div><div class="val">${C.fmtMoney(tot.col)}</div></div>
       <div class="tile"><div class="lbl">הוצאות ${ui.pnlYear}</div><div class="val">${C.fmtMoney(tot.exp)}</div></div>
       <div class="tile ${tot.net >= 0 ? "good" : "bad"}"><div class="lbl">רווח נקי ${ui.pnlYear}</div><div class="val">${C.fmtMoney(tot.net)}</div><div class="hint">יעד שנתי ${C.fmtMoney(target * 12)} · ${target ? Math.round(tot.net / (target * 12) * 100) : 0}% מהיעד השנתי</div></div>
@@ -1104,21 +1104,26 @@
     <div class="card section">${UI.barChart({ title: "רווח נקי חודשי", labels: months.map(function (m) { return C.HE_MONTHS[+m.slice(5) - 1].slice(0, 3) + "׳"; }), fullLabels: months.map(C.monthLabel),
         series: [{ name: "גבייה בפועל", color: "var(--series-1)", values: bms.map(function (b) { return b.collected; }) }, { name: "הוצאות", color: "var(--series-2)", values: bms.map(function (b) { return b.expenseTotal; }) }], format: C.fmtMoney })}</div>
     <div class="card section"><div class="card-title"><h3>טבלה חודשית</h3><div class="row">${allCats.length ? h`<button class="chip ${ui.pnlDetail ? "active" : ""}" data-act="pnlDetail">${ui.pnlDetail ? "הסתרת פירוט ההוצאות" : "פירוט הוצאות לפי קטגוריה"}</button>` : ""}<button class="btn btn-outline btn-sm" data-act="exportPnl">ייצוא</button></div></div>
-      <div class="table-wrap"><table class="t"><thead><tr><th>חודש</th><th class="n">פגישות</th><th class="n">גבייה בפועל</th>${cats.map(function (k) { return h`<th class="n">${k}</th>`; })}<th class="n">סה"כ הוצאות</th><th class="n">רווח נקי</th><th class="n">% מהיעד</th></tr></thead>
+      <div class="table-wrap"><table class="t"><thead><tr><th>חודש</th><th class="n">פגישות</th><th class="n">הכנסות</th>${cats.map(function (k) { return h`<th class="n">${k}</th>`; })}<th class="n">סה"כ הוצאות</th><th class="n">רווח נקי</th><th class="n">% מהיעד</th></tr></thead>
       <tbody>${bms.map(function (b, i) {
         var pct = target ? b.net / target : 0;
-        return h`<tr class="click" data-act="pnlMonth" data-m="${months[i]}" style="${months[i] > nowMk ? "opacity:.55" : ""}"><td class="nowrap">${C.monthLabel(months[i])}${months[i] > nowMk ? h` <span class="badge">צפי</span>` : ""}</td><td class="n">${b.heldCount}</td><td class="n">${C.fmtMoney(b.collected)}</td>
+        return h`<tr class="click" data-act="pnlMonth" data-m="${months[i]}" style="${months[i] > nowMk ? "opacity:.55" : ""}"><td class="nowrap">${C.monthLabel(months[i])}${months[i] > nowMk ? h` <span class="badge">צפי</span>` : ""}</td><td class="n">${b.heldCount}</td><td class="n" title="${b.otherIncome ? "מלקוחות " + C.fmtMoney(b.collected) + " + אחרות " + C.fmtMoney(b.otherIncome) : ""}">${C.fmtMoney(b.income)}${b.otherIncome ? h`<div class="small muted">כולל אחרות ${C.fmtMoney(b.otherIncome)}</div>` : ""}</td>
           ${cats.map(function (k) { return h`<td class="n">${b.expensesByCategory[k] ? C.fmtMoney(b.expensesByCategory[k]) : ""}</td>`; })}
           <td class="n" title="${Object.keys(b.expensesByCategory).map(function (k) { return k + ": " + C.fmtMoney(b.expensesByCategory[k]); }).join("\n")}">${C.fmtMoney(b.expenseTotal)}</td><td class="n"><b class="${b.net < 0 ? "t-bad" : ""}">${C.fmtMoney(b.net)}</b></td>
           <td class="n"><span class="badge ${pct >= 1 ? "good" : pct >= .8 ? "warn" : b.collected || b.expenseTotal ? "bad" : ""}">${Math.round(pct * 100)}%</span></td></tr>`;
       })}</tbody><tfoot><tr><td>סה"כ</td><td class="n">${tot.held}</td><td class="n">${C.fmtMoney(tot.col)}</td>${cats.map(function () { return h`<td></td>`; })}<td class="n">${C.fmtMoney(tot.exp)}</td><td class="n">${C.fmtMoney(tot.net)}</td><td></td></tr></tfoot></table></div></div>
+    ${cur.otherIncomes.length ? h`<div class="card section"><div class="card-title"><h3>הכנסות אחרות ${C.monthLabel(ui.pnlMonth)}</h3><span class="sub">הכנסות של העסק שאינן מלקוחות</span></div>
+      <div class="table-wrap"><table class="t"><tbody>${cur.otherIncomes.map(function (e) {
+        return h`<tr><td>${e.category}</td><td class="n t-good">+${C.fmtMoney(e.amount)}</td><td>${e.recurring ? h`<span class="badge info">קבועה</span>` : "חד-פעמית"}</td><td>${e.notes || ""}</td>
+          <td><button class="btn btn-ghost btn-xs" data-act="editExpense" data-id="${e.id}">✎</button></td></tr>`;
+      })}</tbody></table></div></div>` : ""}
     <div class="card section"><div class="card-title"><h3>הוצאות ${C.monthLabel(ui.pnlMonth)}</h3>${monthNav("pnlMonth", ui.pnlMonth, false)}</div>
       <div class="table-wrap"><table class="t"><thead><tr><th>קטגוריה</th><th class="n">סכום</th><th>סוג</th><th>הערות</th><th></th></tr></thead><tbody>
       ${cur.expenses.length ? cur.expenses.map(function (e) {
         return h`<tr><td>${e.category}</td><td class="n">${C.fmtMoney(e.amount)}</td><td>${e.fromFamily ? h`<span class="badge gold">💼 מהאשראי / הבנק</span>` : e.recurring ? h`<span class="badge info">קבועה</span>` : "חד-פעמית"}</td><td>${e.notes || ""}</td>
           <td>${e.fromFamily ? h`<a class="btn btn-ghost btn-xs" href="#family/month" title="מנוהל בכלכלת המשפחה (כפתור ↩ משפחה מחזיר)">←</a>` : h`<button class="btn btn-ghost btn-xs" data-act="editExpense" data-id="${e.id}">✎</button>`}</td></tr>`;
       }) : h`<tr><td colspan="5" class="empty">אין הוצאות בחודש זה</td></tr>`}</tbody>
-      <tfoot><tr><td>סה"כ</td><td class="n">${C.fmtMoney(cur.expenseTotal)}</td><td colspan="3">גבייה ${C.fmtMoney(cur.collected)} · רווח נקי <b>${C.fmtMoney(cur.net)}</b></td></tr></tfoot></table></div></div>`;
+      <tfoot><tr><td>סה"כ</td><td class="n">${C.fmtMoney(cur.expenseTotal)}</td><td colspan="3">גבייה ${C.fmtMoney(cur.collected)}${cur.otherIncome ? " + הכנסות אחרות " + C.fmtMoney(cur.otherIncome) : ""} · רווח נקי <b>${C.fmtMoney(cur.net)}</b></td></tr></tfoot></table></div></div>`;
   };
   Actions.pnlYear = function (t) { ui.pnlYear = t.value; App.render(); };
   Actions.pnlMonth = function (t) { ui.pnlMonth = t.dataset.m; App.render(); };
@@ -1128,31 +1133,34 @@
     UI.download("pnl-" + ui.pnlYear + ".csv", UI.toCsv(rows));
   };
 
-  function expenseForm(e) {
-    e = e || { date: C.ymd(new Date()), recurring: "none", category: C.businessCats(App.settings())[0] };
+  function expenseForm(e, kind) {
+    kind = (e && e.kind) || kind || "";
+    var inc = kind === "income";
+    e = e || { date: C.ymd(new Date()), recurring: inc ? "monthly" : "none", category: inc ? "השכרת המשרד" : C.businessCats(App.settings())[0] };
     var m = UI.modal({
-      title: e.id ? "עריכת הוצאה" : "הוצאה עסקית חדשה",
+      title: inc ? (e.id ? "עריכת הכנסה אחרת" : "הכנסה אחרת לעסק (לא מלקוחות)") : (e.id ? "עריכת הוצאה" : "הוצאה עסקית חדשה"),
       body: h`<div class="form-grid" id="expBox">
-        <label class="field"><span>קטגוריה</span><input type="text" name="category" value="${e.category}" list="expCats"><datalist id="expCats">${C.businessCats(App.settings()).map(function (c) { return h`<option value="${c}">`; })}</datalist></label>
+        <label class="field"><span>${inc ? "מקור ההכנסה" : "קטגוריה"}</span><input type="text" name="category" value="${e.category}" list="expCats"><datalist id="expCats">${(inc ? ["השכרת המשרד", "הרצאות", "שונות"] : C.businessCats(App.settings())).map(function (c) { return h`<option value="${c}">`; })}</datalist></label>
         <label class="field"><span>סכום ₪</span><input type="number" name="amount" value="${e.amount}" min="0" step="0.01"></label>
         <label class="field"><span>תאריך / חודש התחלה</span><input type="date" name="date" value="${e.date}"></label>
         <label class="field"><span>חזרה</span><select name="recurring">${UI.options([["none", "חד-פעמית"], ["monthly", "כל חודש"], ["yearly", "כל שנה"]], e.recurring)}</select></label>
-        <label class="field"><span>עד תאריך (להוצאה חוזרת, אופציונלי)</span><input type="date" name="endDate" value="${e.endDate}"></label>
+        <label class="field"><span>עד תאריך (${inc ? "להכנסה חוזרת" : "להוצאה חוזרת"}, אופציונלי)</span><input type="date" name="endDate" value="${e.endDate}"></label>
         <label class="field"><span>הערות</span><input type="text" name="notes" value="${e.notes}"></label></div>`,
       foot: h`<button class="btn btn-primary" data-save>שמירה</button>${e.id ? h`<button class="btn btn-bad" data-del>מחיקה</button>` : ""}<button class="btn btn-outline" data-close>ביטול</button>`
     });
     m.$("[data-save]").addEventListener("click", function () {
       var d = UI.formData(m.$("#expBox"));
       if (!(C.num(d.amount) > 0) || !d.category) { UI.toast("יש למלא קטגוריה וסכום", true); return; }
-      d.id = e.id; m.close(); App.save("expenses", [d]);
+      d.id = e.id; d.kind = kind; m.close(); App.save("expenses", [d]);
     });
     var del = m.$("[data-del]");
     if (del) del.addEventListener("click", async function () {
-      if (!(await UI.confirm("מחיקת הוצאה", e.recurring !== "none" ? "זו הוצאה חוזרת - היא תימחק מכל החודשים. כדי להפסיק אותה מעכשיו, עדיף להגדיר 'עד תאריך'." : "למחוק את ההוצאה?", "מחיקה", true))) return;
+      if (!(await UI.confirm(inc ? "מחיקת הכנסה" : "מחיקת הוצאה", e.recurring !== "none" ? "זו רשומה חוזרת - היא תימחק מכל החודשים. כדי להפסיק אותה מעכשיו, עדיף להגדיר 'עד תאריך'." : "למחוק את ההוצאה?", "מחיקה", true))) return;
       m.close(); App.remove("expenses", e.id);
     });
   }
   Actions.newExpense = function () { expenseForm(null); };
+  Actions.newOtherIncome = function () { expenseForm(null, "income"); };
   Actions.editExpense = function (t) { expenseForm(C.byId(App.db.expenses, t.dataset.id)); };
 
   // ================================================================ inbox
