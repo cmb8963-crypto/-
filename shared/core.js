@@ -459,13 +459,13 @@ var Core = (function () {
       if (!start) return;
       if (e.recurring === "monthly") {
         var end = e.endDate ? monthKey(e.endDate) : "9999-12";
-        if (mk >= start && mk <= end) out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: true });
+        if (mk >= start && mk <= end) out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: true, kind: e.kind || "" });
       } else if (e.recurring === "yearly") {
         if (mk.slice(5) === start.slice(5) && mk >= start && (!e.endDate || mk <= monthKey(e.endDate))) {
-          out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: true });
+          out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: true, kind: e.kind || "" });
         }
       } else if (start === mk) {
-        out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: false, date: e.date });
+        out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: false, date: e.date, kind: e.kind || "" });
       }
     });
     // Business expenses paid from a family bank account / credit card ("💼 לעסק" in the family module)
@@ -485,7 +485,11 @@ var Core = (function () {
     var planned = sessions.filter(function (s) { return s.status === "planned"; });
     var pays = (db.payments || []).filter(function (p) { return monthKey(p.date) === mk; });
     var collected = round2(pays.reduce(function (s, p) { return s + num(p.amount); }, 0));
-    var exps = expensesForMonth(db, mk);
+    // rows marked kind "income" are other business income (e.g. renting out the office)
+    var all = expensesForMonth(db, mk);
+    var others = all.filter(function (e) { return e.kind === "income"; });
+    var exps = all.filter(function (e) { return e.kind !== "income"; });
+    var otherIncome = round2(others.reduce(function (s, e) { return s + e.amount; }, 0));
     var expByCat = {};
     exps.forEach(function (e) { expByCat[e.category || "שונות"] = round2((expByCat[e.category || "שונות"] || 0) + e.amount); });
     var expTotal = round2(exps.reduce(function (s, e) { return s + e.amount; }, 0));
@@ -500,7 +504,10 @@ var Core = (function () {
       expenses: exps,
       expensesByCategory: expByCat,
       expenseTotal: expTotal,
-      net: round2(collected - expTotal)
+      otherIncome: otherIncome,        // business income that is not from clients
+      otherIncomes: others,
+      income: round2(collected + otherIncome),
+      net: round2(collected + otherIncome - expTotal)
     };
   }
 
