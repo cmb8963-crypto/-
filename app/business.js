@@ -204,7 +204,8 @@
   };
 
   // ================================================================ client form
-  function clientForm(c) {
+  function clientForm(c, opts) {
+    opts = opts || {};
     var st = App.settings();
     c = c || { pricingModel: "single", unitType: "session", rate: st.defaultRate, status: "active" };
     var maxCode = (App.db.clients || []).reduce(function (m, x) { return Math.max(m, C.num(x.code)); }, 0);
@@ -320,10 +321,30 @@
         pkg.id = C.uid("pa"); pkg.clientId = d.id; pkg.startDate = C.ymd(new Date());
         await App.save("packages", [pkg], { msg: "נשמר, כולל " + pkg.name });
       }
-      if (!c.id) location.hash = "#biz/client/" + d.id;
+      if (opts.onSaved) opts.onSaved(d.id);
+      else if (!c.id) location.hash = "#biz/client/" + d.id;
     });
   }
   Actions.newClient = function () { clientForm(null); };
+  // "➕ לקוח חדש..." inside a client list: create the client, then select it there (the open form stays).
+  function clientPicker(sel, onPicked) {
+    var add = document.createElement("option");
+    add.value = "__newClient"; add.textContent = "➕ לקוח חדש...";
+    sel.appendChild(add);
+    var prev = sel.value;
+    sel.addEventListener("change", function () {
+      if (sel.value !== "__newClient") { prev = sel.value; return; }
+      sel.value = prev;
+      clientForm(null, { onSaved: function (id) {
+        var c = App.client(id), o = document.createElement("option");
+        o.value = id; o.textContent = c ? c.name : id;
+        sel.insertBefore(o, add);
+        sel.value = id; prev = id;
+        if (onPicked) onPicked(id);
+        sel.dispatchEvent(new Event("change"));
+      } });
+    });
+  }
   Actions.editClient = function (t) { clientForm(App.client(t.dataset.client)); };
 
   // ================================================================ client profile
@@ -868,13 +889,14 @@
     function showDue() {
       var cid = m.$("[name=clientId]").value;
       if (!cid) { m.$("#payDue").textContent = ""; return; }
-      var a = App.accounts()[cid];
+      var a = App.accounts()[cid] || C.clientAccount(App.db, cid);   // a client created a moment ago
       UI.setHtml(m.$("#payDue"), h`<div class="aitem ${a.balance > 0.5 ? "warn" : ""}">סכום לתשלום: <b>${C.fmtMoney(a.totalCharges)}</b> · שולם: <b>${C.fmtMoney(a.totalPaid)}</b> · יתרה: <b>${C.fmtMoney(a.balance)}</b>
         ${a.balance > 0.5 && !p.id ? h`<button class="btn btn-outline btn-xs" data-fill="${a.balance}">מילוי היתרה</button>` : ""}</div>`);
       var f = m.$("[data-fill]");
       if (f) f.addEventListener("click", function () { m.$("[name=amount]").value = f.dataset.fill; });
     }
     m.$("[name=clientId]").addEventListener("change", showDue);
+    clientPicker(m.$("[name=clientId]"));
     showDue();
     m.$("[data-save]").addEventListener("click", function () {
       var d = UI.formData(m.$("#payBox"));
@@ -921,6 +943,7 @@
         <label class="field span-2"><span>הערות</span><input type="text" name="notes" value="${s.notes}"></label></div>`,
       foot: h`<button class="btn btn-primary" data-save>שמירה</button>${!isNew ? h`<button class="btn btn-bad" data-del>מחיקה</button>` : ""}<button class="btn btn-outline" data-close>ביטול</button>`
     });
+    if (m.$("#sessBox [name=clientId]")) clientPicker(m.$("#sessBox [name=clientId]"));
     m.$("[data-save]").addEventListener("click", function () {
       var d = UI.formData(m.$("#sessBox"));
       if (!d.clientId) { UI.toast("יש לבחור לקוח", true); return; }
