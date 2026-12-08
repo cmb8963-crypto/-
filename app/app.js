@@ -268,6 +268,7 @@ var App = (function () {
           <label class="field"><span>אחרי כמה ימים ללא פגישה</span><input type="number" name="reminderAfterDays" value="${st.reminderAfterDays}"></label>
           <label class="check span-2"><input type="checkbox" name="shareRecordingsWithClient" ${C.bool(st.shareRecordingsWithClient) ? raw("checked") : ""}> לשתף הקלטות עם הלקוח (רק לכתובת המייל שלו) כשהסיכום משותף</label>
           <label class="check span-2"><input type="checkbox" name="familyIncludeBusiness" ${C.bool(st.familyIncludeBusiness) ? raw("checked") : ""}> להזרים את הרווח הנקי מהעסק לשורת ההכנסות בכלכלת המשפחה</label>
+          <label class="check span-2"><input type="checkbox" name="portalInEmails" ${C.bool(st.portalInEmails) ? raw("checked") : ""}> להוסיף למיילים ללקוחות קישור לאזור האישי (מצב חשבון, תזכורות, סיכומים, זימונים)</label>
         </div>
         <div class="row" style="margin-top:14px"><button class="btn btn-primary" data-act="saveSettings" data-box="setGeneral">שמירה</button></div>
       </div>

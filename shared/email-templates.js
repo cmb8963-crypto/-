@@ -142,8 +142,8 @@ var EmailTemplates = (function () {
     var body = para("שלום " + esc(firstName(x.client)) + ",") +
       para(last ? "מאז הפגישה שלנו ב" + esc(when(last.date).split(" בשעה")[0]) + ", עדיין לא קבענו את הפגישה הבאה." :
         "עדיין לא קבענו את הפגישה הבאה שלנו.") +
-      para("כדי לשמור על הרצף וההתקדמות - אפשר לבחור מועד נוח ישירות מהאזור האישי:") +
-      button("קביעת הפגישה הבאה", x.bookingUrl || x.portalUrl) +
+      (x.portalUrl ? para("כדי לשמור על הרצף וההתקדמות - אפשר לבחור מועד נוח ישירות מהאזור האישי:") + button("קביעת הפגישה הבאה", x.bookingUrl || x.portalUrl)
+        : para("כדי לשמור על הרצף וההתקדמות - אשמח שנקבע מועד. אפשר פשוט להשיב למייל הזה.")) +
       (x.account && x.account.currentPackage ? box('<div style="font-size:14px;color:' + C.ink + ';">נותרו בסל: <strong>' +
         Core.round2(x.account.currentPackage.remaining) + " " + (x.account.currentPackage.unitType === "hour" ? "שעות" : "פגישות") + '</strong></div>') : "");
     return { subject: "נקבע את הפגישה הבאה?", html: layout(x.st, "עדיין לא קבענו את הפגישה הבאה", "נקבע את הפגישה הבאה?", body) };
@@ -213,7 +213,7 @@ var EmailTemplates = (function () {
       para('<span style="font-size:14px;">פגישות שהתקיימו עד היום: <strong>' + a.heldCount + '</strong> · הפגישה הבאה: <strong>' +
         (a.nextSession ? esc(when(a.nextSession.date)) : "עדיין לא נקבעה") + '</strong></span>') +
       box('<div style="font-size:14.5px;font-weight:700;color:' + (bal > 0.5 ? C.warn : C.good) + ';">' +
-        (bal > 0.5 ? "נשאר לתשלום " + money(bal) + ". נשמח להסדרה בהזדמנות - לכל שאלה אני כאן." : bal < -0.5 ? "יש לזכותך " + money(-bal) + ". תודה!" : "הכל מסודר. תודה!") + '</div>') +
+        (bal > 0.5 ? "נשאר לתשלום " + money(bal) + ". אודה להסדר התשלום בהקדם - לכל שאלה אני כאן." : bal < -0.5 ? "יש לזכותך " + money(-bal) + ". תודה!" : "הכל מסודר. תודה!") + '</div>') +
       button("לאזור האישי", x.portalUrl);
     return { subject: "סיכום מצב החשבון", html: layout(x.st, bal > 0.5 ? "נשאר לתשלום " + money(bal) : "מצב החשבון שלך", "מצב החשבון", body) };
   };
@@ -233,7 +233,8 @@ var EmailTemplates = (function () {
         ["פגישות שהתקיימו", String(a.heldCount)],
         pkg ? ["נשאר זיכוי בסל", Core.round2(pkg.remaining) + " מתוך " + Core.round2(pkg.units) + " " + (pkg.unitType === "hour" ? "שעות" : "פגישות") + " (" + money(pkg.credit) + ")"] : ["הפגישה הבאה", a.nextSession ? esc(when(a.nextSession.date)) : "עדיין לא נקבעה"]
       ]) + (pkg ? progress(pkg.used, pkg.units) : "") : "") +
-      (a && a.nextSession ? para('<br>הפגישה הבאה: <strong>' + esc(when(a.nextSession.date)) + '</strong>') : button("קביעת הפגישה הבאה", x.bookingUrl || x.portalUrl));
+      (a && a.nextSession ? para('<br>הפגישה הבאה: <strong>' + esc(when(a.nextSession.date)) + '</strong>')
+        : x.portalUrl ? button("קביעת הפגישה הבאה", x.bookingUrl || x.portalUrl) : para("לקביעת הפגישה הבאה - אפשר פשוט להשיב למייל הזה."));
     return { subject: "סיכום הפגישה" + (s.date ? " - " + Core.fmtDate(s.date) : ""), html: layout(x.st, "סיכום, החלטות ושיעורי בית", "סיכום הפגישה שלנו", body) };
   };
 
@@ -246,7 +247,7 @@ var EmailTemplates = (function () {
         ["משך", (Core.num(s.durationMin) || 60) + " דקות"],
         ["מיקום", esc(s.location || "יעודכן")]
       ]), "#fff") : para("עדיין לא נקבע מועד לפגישה הבאה.")) +
-      para("אם יש משהו שכדאי שאדע לפני הפגישה - אפשר לכתוב לי דרך האזור האישי.") +
+      para(x.portalUrl ? "אם יש משהו שכדאי שאדע לפני הפגישה - אפשר לכתוב לי דרך האזור האישי." : "אם יש משהו שכדאי שאדע לפני הפגישה - אפשר פשוט להשיב למייל הזה.") +
       button("לאזור האישי", x.portalUrl);
     return { subject: s ? "זימון לפגישה - " + Core.fmtDate(s.date) : "זימון לפגישה", html: layout(x.st, s ? when(s.date) : "", "זימון לפגישה", body) };
   };
@@ -263,6 +264,9 @@ var EmailTemplates = (function () {
   function render(type, ctx) {
     if (!T[type]) throw new Error("Unknown email template: " + type);
     ctx.st = ctx.st || Core.DEFAULT_SETTINGS;
+    // Until the personal area is opened to clients, e-mails carry no link to it
+    // (the welcome / password e-mails are the invitation itself, so they keep theirs).
+    if (!Core.bool(ctx.st.portalInEmails) && type !== "welcome" && type !== "password") { ctx.portalUrl = ""; ctx.bookingUrl = ""; }
     return T[type](ctx);
   }
 
