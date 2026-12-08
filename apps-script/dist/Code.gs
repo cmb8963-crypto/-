@@ -463,13 +463,13 @@ var Core = (function () {
       if (!start) return;
       if (e.recurring === "monthly") {
         var end = e.endDate ? monthKey(e.endDate) : "9999-12";
-        if (mk >= start && mk <= end) out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: true, kind: e.kind || "" });
+        if (mk >= start && mk <= end) out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: true, kind: e.kind || "", method: e.method || "" });
       } else if (e.recurring === "yearly") {
         if (mk.slice(5) === start.slice(5) && mk >= start && (!e.endDate || mk <= monthKey(e.endDate))) {
-          out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: true, kind: e.kind || "" });
+          out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: true, kind: e.kind || "", method: e.method || "" });
         }
       } else if (start === mk) {
-        out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: false, date: e.date, kind: e.kind || "" });
+        out.push({ id: e.id, category: e.category, amount: num(e.amount), notes: e.notes, recurring: false, date: e.date, kind: e.kind || "", method: e.method || "" });
       }
     });
     // Business expenses paid from a family bank account / credit card ("💼 לעסק" in the family module)

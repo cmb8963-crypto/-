@@ -1114,7 +1114,7 @@
       })}</tbody><tfoot><tr><td>סה"כ</td><td class="n">${tot.held}</td><td class="n">${C.fmtMoney(tot.col)}</td>${cats.map(function () { return h`<td></td>`; })}<td class="n">${C.fmtMoney(tot.exp)}</td><td class="n">${C.fmtMoney(tot.net)}</td><td></td></tr></tfoot></table></div></div>
     ${cur.otherIncomes.length ? h`<div class="card section"><div class="card-title"><h3>הכנסות אחרות ${C.monthLabel(ui.pnlMonth)}</h3><span class="sub">הכנסות של העסק שאינן מלקוחות</span></div>
       <div class="table-wrap"><table class="t"><tbody>${cur.otherIncomes.map(function (e) {
-        return h`<tr><td>${e.category}</td><td class="n t-good">+${C.fmtMoney(e.amount)}</td><td>${e.recurring ? h`<span class="badge info">קבועה</span>` : "חד-פעמית"}</td><td>${e.notes || ""}</td>
+        return h`<tr><td>${e.category}</td><td class="n t-good">+${C.fmtMoney(e.amount)}</td><td>${C.PAY_METHODS[e.method] || ""}</td><td>${e.recurring ? h`<span class="badge info">קבועה</span>` : "חד-פעמית"}</td><td>${e.notes || ""}</td>
           <td><button class="btn btn-ghost btn-xs" data-act="editExpense" data-id="${e.id}">✎</button></td></tr>`;
       })}</tbody></table></div></div>` : ""}
     <div class="card section"><div class="card-title"><h3>הוצאות ${C.monthLabel(ui.pnlMonth)}</h3>${monthNav("pnlMonth", ui.pnlMonth, false)}</div>
@@ -1144,6 +1144,7 @@
         <label class="field"><span>סכום ₪</span><input type="number" name="amount" value="${e.amount}" min="0" step="0.01"></label>
         <label class="field"><span>תאריך / חודש התחלה</span><input type="date" name="date" value="${e.date}"></label>
         <label class="field"><span>חזרה</span><select name="recurring">${UI.options([["none", "חד-פעמית"], ["monthly", "כל חודש"], ["yearly", "כל שנה"]], e.recurring)}</select></label>
+        ${inc ? h`<label class="field"><span>אמצעי תשלום</span><select name="method">${UI.options(Object.keys(C.PAY_METHODS).map(function (k) { return [k, C.PAY_METHODS[k]]; }), e.method || "cash")}</select></label>` : ""}
         <label class="field"><span>עד תאריך (${inc ? "להכנסה חוזרת" : "להוצאה חוזרת"}, אופציונלי)</span><input type="date" name="endDate" value="${e.endDate}"></label>
         <label class="field"><span>הערות</span><input type="text" name="notes" value="${e.notes}"></label></div>`,
       foot: h`<button class="btn btn-primary" data-save>שמירה</button>${e.id ? h`<button class="btn btn-bad" data-del>מחיקה</button>` : ""}<button class="btn btn-outline" data-close>ביטול</button>`

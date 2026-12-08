@@ -317,14 +317,14 @@
   function bizSummary(f) {
     var bm = f.business, by = {};
     (bm.payments || []).forEach(function (p) { var k = p.method || "other"; by[k] = by[k] || { n: 0, sum: 0 }; by[k].n++; by[k].sum += C.num(p.amount); });
+    (bm.otherIncomes || []).forEach(function (e) { var k = e.method || "other"; by[k] = by[k] || { n: 0, sum: 0 }; by[k].n++; by[k].sum += C.num(e.amount); });
     var order = Object.keys(C.PAY_METHODS).filter(function (k) { return by[k]; });
     return h`<div class="card"><div class="card-title"><h3>💼 סיכום העסק - ${C.monthLabel(ui.month)}</h3><a class="small" href="#biz/pnl">לפירוט המלא ←</a></div>
       <div class="table-wrap"><table class="t"><tbody>
         ${order.length ? order.map(function (k) {
           return h`<tr><td>הכנסות ב${C.PAY_METHODS[k]}</td><td class="small muted">${by[k].n} תשלומים</td><td class="n t-good">${C.fmtMoney(by[k].sum)}</td></tr>`;
         }) : h`<tr><td colspan="3" class="empty">אין תשלומים מלקוחות בחודש זה</td></tr>`}
-        <tr><td><b>סה"כ נגבה מלקוחות</b></td><td></td><td class="n"><b>${C.fmtMoney(bm.collected)}</b></td></tr>
-        ${(bm.otherIncomes || []).map(function (e) { return h`<tr><td>${e.category}</td><td class="small muted">הכנסה אחרת</td><td class="n t-good">${C.fmtMoney(e.amount)}</td></tr>`; })}
+        <tr><td><b>סה"כ הכנסות העסק</b></td><td class="small muted">${bm.otherIncome ? "מלקוחות " + C.fmtMoney(bm.collected) + " + " + (bm.otherIncomes || []).map(function (e) { return e.category; }).join(", ") + " " + C.fmtMoney(bm.otherIncome) : ""}</td><td class="n"><b>${C.fmtMoney(bm.income != null ? bm.income : bm.collected)}</b></td></tr>
         <tr><td>סה"כ הוצאות העסק</td><td class="small muted">${(bm.expenses || []).length} הוצאות</td><td class="n t-bad">-${C.fmtMoney(bm.expenseTotal)}</td></tr>
       </tbody><tfoot><tr><td><b>💼 נטו - נכנס למשפחה</b></td><td></td><td class="n"><b style="font-size:17px">${C.fmtMoney(bm.net)}</b></td></tr></tfoot></table></div>
       ${f.businessNet !== bm.net ? h`<p class="small muted" style="margin-top:8px">בהגדרות נקבע שהכנסות העסק לא נכנסות לתקציב המשפחה.</p>` : ""}
