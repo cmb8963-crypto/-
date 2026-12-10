@@ -144,7 +144,7 @@
           ${rows.map(function (r) {
             var cls = r.over ? "bad" : r.pct > .85 ? "warn" : "good";
             return h`<tr class="click ${r.over ? "flag-bad" : ""}" data-act="fCat" data-cat="${r.category}"><td>${r.category}${r.over ? h` <span class="badge bad">חריגה</span>` : ""}</td>
-              <td class="n">${C.fmtMoney(r.actual)}${r.budget ? h`<span class="small muted"> / ${C.fmtMoney(r.budget)}</span>` : ""}${r.refunds ? h`<div class="small t-good">כולל החזרים ${C.fmtMoney(r.refunds)}</div>` : ""}${r.deductions ? h`<div class="small t-bad">אחרי הפחתה של ${C.fmtMoney(r.deductions)}</div>` : ""}</td>
+              <td class="n">${C.fmtMoney(r.actual)}${r.budget ? h`<span class="small muted"> / ${C.fmtMoney(r.budget)}</span>` : ""}</td>
               <td style="width:30%">${r.budget && g !== "income" ? UI.bar(r.pct, cls) : ""}</td>
               <td class="nowrap" style="width:1%">${r.category !== "לא מסווג" ? h`<button class="btn btn-ghost btn-xs" data-act="editCatName" data-cat="${r.category}" title="עריכת הקטגוריה: שם, קבוצה, תקציב" aria-label="עריכת קטגוריה">✎</button>` : ""}</td></tr>`;
           })}</tbody></table></div>`;
