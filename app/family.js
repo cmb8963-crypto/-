@@ -269,9 +269,10 @@
         if (remember && key) {
           queue().forEach(function (x) { if (x.id !== t.id && String(x.description).indexOf(key) !== -1) upd.push({ id: x.id, category: name }); });
           var has = (App.db.family_rules || []).some(function (r) { return r.pattern === key && r.category === name; });
-          if (!has) await App.save("family_rules", [{ id: C.uid("fr"), pattern: key, category: name, priority: "1" }], { toast: false, silent: true });
+          if (!has) App.save("family_rules", [{ id: C.uid("fr"), pattern: key, category: name, priority: "1" }], { toast: false, silent: true });
         }
-        await App.save("family_tx", upd, { toast: false, silent: true });
+        // the local data updates at once; the server save finishes in the background
+        App.save("family_tx", upd, { toast: false, silent: true });
         show();
       }
       UI.$$("[data-pick]", m.el).forEach(function (b) { b.addEventListener("click", function () { assign(b.dataset.pick); }); });
@@ -279,7 +280,7 @@
         var name = m.$("#sortNew").value.trim();
         if (!name) { m.$("#sortNew").focus(); return; }
         if (!(App.db.family_categories || []).some(function (c) { return c.name === name; }))
-          await App.save("family_categories", [{ id: C.uid("fc"), name: name, group: m.$("#sortGroup").value, budget: "" }], { toast: false, silent: true });
+          App.save("family_categories", [{ id: C.uid("fc"), name: name, group: m.$("#sortGroup").value, budget: "" }], { toast: false, silent: true });
         assign(name);
       }
       m.$("#sortAdd").addEventListener("click", addNew);
@@ -443,7 +444,8 @@
     var tx = C.byId(App.db.family_tx, t.dataset.id);
     if (t.value === "__new") { t.dataset.prev = tx.category || "לא מסווג"; newCatFromSelect(t, tx.type, function (name) { Actions.fSetCat({ dataset: { id: tx.id }, value: name }); }); return; }
     var newCat = t.value;
-    await App.save("family_tx", [{ id: tx.id, category: newCat }], { toast: false, silent: true });
+    // saved in the background: the local data updates at once, so the question below opens immediately
+    App.save("family_tx", [{ id: tx.id, category: newCat }], { toast: false, silent: true });
     // offer a rule so next month's import classifies it automatically
     var key = suggestPattern(tx.description);
     var exists = (App.db.family_rules || []).some(function (r) { return r.pattern && String(tx.description).indexOf(r.pattern) !== -1 && r.category === newCat; });
@@ -460,15 +462,17 @@
         var apply = m.$("#ruleApply") && m.$("#ruleApply").checked;
         m.close();
         if (!pat) return;
-        // new rule goes first so it wins over generic ones
+        // new rule goes first so it wins over generic ones; both saves run in the background
         var rules = [{ id: C.uid("fr"), pattern: pat, category: newCat, priority: "1" }];
-        await App.save("family_rules", rules, { toast: false, silent: true });
+        var jobs = [App.save("family_rules", rules, { toast: false, silent: true })];
+        var upd = [];
         if (apply) {
-          var upd = (App.db.family_tx || []).filter(function (x) { return String(x.description).indexOf(pat) !== -1 && x.category !== newCat; }).map(function (x) { return { id: x.id, category: newCat }; });
-          if (upd.length) await App.save("family_tx", upd, { toast: false, silent: true });
+          upd = (App.db.family_tx || []).filter(function (x) { return String(x.description).indexOf(pat) !== -1 && x.category !== newCat; }).map(function (x) { return { id: x.id, category: newCat }; });
+          if (upd.length) jobs.push(App.save("family_tx", upd, { toast: false, silent: true }));
         }
         App.render();
-        UI.toast("החוק נשמר");
+        UI.toast("החוק נשמר" + (upd.length ? " · " + upd.length + " תנועות עודכנו" : ""));
+        Promise.all(jobs).then(function (r) { if (r.some(function (x) { return !x; })) App.render(); });
       });
     } else App.render();
   };
