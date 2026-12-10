@@ -373,6 +373,13 @@
     ${all && !q ? h`<p class="small muted" style="margin-top:10px">טיפ: כתבו בחיפוש שם של בית עסק (למשל "חשמל") כדי לראות את כל החיובים שלו, בכל הקטגוריות.</p>` : ""}
     ${all && Object.keys(split).length > 1 ? h`<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><span class="small muted">מתחלק ל:</span>${Object.keys(split).map(function (k) { return h`<span class="badge">${k} · ${C.fmtMoney(split[k])}</span>`; })}</div>` : ""}
     <div class="row" style="margin:12px 0;gap:10px;flex-wrap:wrap"><span class="badge info">${tx.length} תנועות</span><span>סה"כ בשנה: <b>${C.fmtMoney(total)}</b></span>
+      ${(function () {
+        // months of the year that have any imported/recorded family data (not 12, not only this category)
+        var ms = {};
+        (App.db.family_tx || []).forEach(function (x) { if (String(x.date).slice(0, 4) === year) ms[C.monthKey(x.date)] = true; });
+        var n = Object.keys(ms).length;
+        return n ? h`<span>ממוצע חודשי: <b>${C.fmtMoney(total / n)}</b> <span class="small muted">(${n} חודשים עם נתונים)</span></span>` : "";
+      })()}
       <span class="grow"></span>
       <button class="btn btn-ghost btn-sm" data-act="yearSelAll">${nSel === tx.length && tx.length ? "ביטול הסימון" : "סימון הכל"}</button>
       <select id="yearMoveTo" style="width:auto;min-width:190px" aria-label="להעביר לקטגוריה">${catOptions("", "")}</select>
