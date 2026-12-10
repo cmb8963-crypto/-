@@ -262,6 +262,7 @@ var App = (function () {
           <label class="field"><span>שם המאמן (חתימה במיילים)</span><input type="text" name="coachName" value="${st.coachName}"></label>
           <label class="field"><span>שם העסק</span><input type="text" name="businessName" value="${st.businessName}"></label>
           <label class="field span-2"><span>כתובת האתר</span><input type="url" name="siteUrl" value="${st.siteUrl}" class="ltr"></label>
+          <label class="field span-2"><span>קישור לקביעת פגישה במיילים (דף הזמנה / וואטסאפ). ריק = "להשיב למייל"</span><input type="url" name="bookingLink" value="${st.bookingLink || ""}" class="ltr" placeholder="https://wa.me/972..."></label>
           <label class="field"><span>מחיר ברירת מחדל לפגישה ₪</span><input type="number" name="defaultRate" value="${st.defaultRate}"></label>
           <label class="field"><span>משך פגישה ברירת מחדל (דק')</span><input type="number" name="defaultSessionMinutes" value="${st.defaultSessionMinutes}"></label>
           <label class="check span-2"><input type="checkbox" name="autoReminders" ${C.bool(st.autoReminders) ? raw("checked") : ""}> לשלוח אוטומטית "תזכורת לקביעת פגישה" ללקוח שלא קבע פגישה</label>

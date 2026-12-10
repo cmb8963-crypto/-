@@ -225,7 +225,7 @@ var EmailTemplates = (function () {
     var td = 'padding:9px 10px;border-bottom:1px solid ' + C.border + ';font-family:' + FONT + ';font-size:14px;color:' + C.ink + ';';
     var lines = a.chargeLines.slice().sort(function (p, q) { return String(p.date || "").localeCompare(String(q.date || "")); });
     var rows = lines.map(function (l) {
-      var d = l.date ? Core.fmtDate(l.date) : "";
+      var d = l.date ? Core.fmtDate(l.date) + " · " + Core.hebDate(l.date) : "";
       var what = l.kind === "session" ? (l.label.indexOf("ביטול") === 0 ? "ביטול באיחור" : "פגישה") + (l.date ? " · " + dayName(l.date) : "")
         : l.kind === "package" ? l.label : l.label;
       return '<tr><td style="' + td + 'white-space:nowrap;">' + esc(d) + '</td><td style="' + td + '">' + esc(what) + '</td><td style="' + td + 'text-align:left;white-space:nowrap;">' + money(l.amount) + '</td></tr>';
@@ -242,8 +242,11 @@ var EmailTemplates = (function () {
       heading("פירוט") + table +
       (pkg && !pkg.endDate ? para('<span style="font-size:14px;">בסל הנוכחי (' + esc(pkg.name || "") + ') נשארו <strong>' + Core.round2(pkg.remaining) + " " + (pkg.unitType === "hour" ? "שעות" : "פגישות") + '</strong>.</span>') : "") +
       '<div style="margin:12px 0 4px;font-family:' + FONT + ';font-size:13px;color:' + C.muted + ';line-height:1.8;">סה"כ ' + money(a.totalCharges) + ' · שולם עד היום ' + money(a.totalPaid) + ' · <strong style="color:' + C.ink + ';">יתרה ' + money(bal) + '</strong></div>' +
-      para("לכל שאלה אני כאן. תודה רבה!") +
-      button("לאזור האישי", x.portalUrl);
+      (a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
+        : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink)
+        : para("לקביעת פגישה נוספת - אפשר פשוט להשיב למייל הזה.")) +
+      (x.st.siteUrl ? para('<span style="font-size:14px;">מוזמנים להציץ באתר שלי: <a href="' + esc(x.st.siteUrl) + '" style="color:' + C.goldDeep + ';font-weight:700;">' + esc(String(x.st.siteUrl).replace(/^https?:\/\//, "")) + '</a></span>') : "") +
+      para("לכל שאלה אני כאן. תודה רבה!");
     return { subject: "תזכורת לתשלום - יתרה של " + money(bal), html: layout(x.st, "יתרה לתשלום " + money(bal), "תזכורת לתשלום", body) };
   };
 
