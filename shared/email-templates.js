@@ -235,7 +235,7 @@ var EmailTemplates = (function () {
       rows + '</table>';
     var pkg = a.currentPackage;
     var body = para("שלום " + esc(firstName(c)) + ",") +
-      para("תודה על הדרך המשותפת שלנו. רציתי להזכיר בעדינות שנותרה יתרה פתוחה לתשלום:") +
+      para("תודה על הדרך המשותפת שלנו. רציתי להזכיר שנותרה יתרה פתוחה לתשלום:") +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 16px;"><tr><td align="center" style="padding:18px 12px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
         '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div><div style="font-size:30px;font-weight:700;color:' + C.goldDeep + ';margin-top:2px;">' + money(bal) + '</div></td></tr></table>' +
       para("אודה להסדר התשלום בהקדם, בכל דרך שנוחה לך. אם כבר שילמת - תודה רבה, ואפשר להתעלם מהתזכורת.") +
