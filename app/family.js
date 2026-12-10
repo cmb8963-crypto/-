@@ -168,7 +168,7 @@
             <td><div>${t.description}</div><div class="small muted">${[t.account, t.branch, t.note].filter(Boolean).join(" · ")}${C.bool(t.excluded) ? " · לא נספר" + (t.matchNote ? " (" + t.matchNote + ")" : "") : ""}${!biz && bizGroupCats()[t.category] ? h` · <b style="color:var(--gold-deep)">💼 נספר רק בעסק</b>` : ""}</div></td>
             <td class="n ${t.type === "income" ? "t-good" : ""}">${t.type === "income" ? "+" : ""}${C.fmtMoney(t.amount)}</td>
             <td>${biz ? (t.type === "income" ? h`<span class="badge gold" title="כבר נספר בהכנסות העסק - לא נספר שוב כאן">💼 הכנסה מהעסק${t.matchNote ? " · " + t.matchNote : ""}</span>` : h`<span class="badge gold" title="נספר בהוצאות העסק, לא בתקציב המשפחה">💼 עסק · ${t.businessCategory || "שונות"}</span>`) : h`<select data-change="fSetCat" data-id="${t.id}" style="min-height:32px;padding:4px 6px;font-size:12.5px">${catOptions(t.category || "לא מסווג", t.type)}</select>`}</td>
-            <td class="nowrap">${!C.bool(t.excluded) ? h`<button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="${biz ? "להחזיר לתקציב המשפחה" : t.type === "income" ? "תשלום מלקוח שכבר רשום בעסק - לא לספור פעמיים" : "הוצאה של העסק - להעביר לעסק"}" aria-label="${biz ? "להחזיר למשפחה" : "להעביר לעסק"}">${biz ? "↩" : "💼"}</button>` : ""}<button class="btn btn-ghost btn-xs" data-act="txSkip" data-id="${t.id}" title="${C.bool(t.excluded) ? "לספור שוב בתקציב" : "לא הכנסה ולא הוצאה (החזר מחבר, העברה בין חשבונות) - לא לספור"}" aria-label="לא לספור">${C.bool(t.excluded) ? "↺" : "⊘"}</button><button class="btn btn-ghost btn-xs" data-act="editTx" data-id="${t.id}" aria-label="עריכה">✎</button></td></tr>`;
+            <td class="nowrap">${!C.bool(t.excluded) ? h`<button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="${biz ? "להחזיר לתקציב המשפחה" : t.type === "income" ? "תשלום מלקוח שכבר רשום בעסק - לא לספור פעמיים" : "הוצאה של העסק - להעביר לעסק"}" aria-label="${biz ? "להחזיר למשפחה" : "להעביר לעסק"}">${biz ? "↩" : "💼"}</button>` : ""}<button class="btn btn-ghost btn-xs" data-act="txSkip" data-id="${t.id}" title="${C.bool(t.excluded) ? "לספור שוב בתקציב" : "לא הכנסה ולא הוצאה (החזר מחבר, העברה בין חשבונות) - לא לספור"}" aria-label="לא לספור">${C.bool(t.excluded) ? "↺" : "⊘"}</button>${!C.bool(t.excluded) && !biz ? h`<button class="btn btn-ghost btn-xs" data-act="splitTx" data-id="${t.id}" title="פיצול לכמה קטגוריות" aria-label="פיצול">✂</button>` : ""}<button class="btn btn-ghost btn-xs" data-act="editTx" data-id="${t.id}" aria-label="עריכה">✎</button></td></tr>`;
         }) : h`<tr><td colspan="5" class="empty">אין תנועות</td></tr>`}</tbody></table></div></div>`}
     </div>`;
   };
@@ -400,7 +400,8 @@
                <button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="להחזיר לתקציב המשפחה">↩</button>`
             : h`<div class="row" style="gap:4px;flex-wrap:nowrap"><select data-change="fSetCat" data-id="${t.id}" style="min-height:32px;padding:4px 6px;font-size:12.5px">${catOptions(t.category || "לא מסווג", t.type)}</select>
                 <button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="${t.type === "income" ? "הכנסה מהעסק - כבר רשומה בלשונית העסק" : "הוצאה של העסק"}" aria-label="עסק">💼</button>
-                <button class="btn btn-ghost btn-xs" data-act="txSkip" data-id="${t.id}" title="${C.bool(t.excluded) ? "לספור שוב" : "לא הכנסה ולא הוצאה"}" aria-label="לא לספור">${C.bool(t.excluded) ? "↺" : "⊘"}</button></div>`}</td></tr>`;
+                <button class="btn btn-ghost btn-xs" data-act="txSkip" data-id="${t.id}" title="${C.bool(t.excluded) ? "לספור שוב" : "לא הכנסה ולא הוצאה"}" aria-label="לא לספור">${C.bool(t.excluded) ? "↺" : "⊘"}</button>
+                ${!C.bool(t.excluded) ? h`<button class="btn btn-ghost btn-xs" data-act="splitTx" data-id="${t.id}" title="פיצול לכמה קטגוריות" aria-label="פיצול">✂</button>` : ""}</div>`}</td></tr>`;
       })}</tbody></table></div>`;
     }) : h`<div class="empty">אין תנועות בקטגוריה הזו ב-${year}</div>`}
     </div>`;
@@ -481,6 +482,68 @@
     return (App.db.family_rules || []).slice().sort(function (a, b) { return C.num(b.priority) - C.num(a.priority); });
   }
 
+  // ✂ Split one transaction (e.g. a ₪1,600 cash withdrawal) into parts with their own categories.
+  // The parts become their own transactions; what is left stays on the original line.
+  Actions.splitTx = function (t) {
+    var tx = C.byId(App.db.family_tx, t.dataset.id);
+    if (!tx) return;
+    var total = C.num(tx.amount);
+    var m = UI.modal({ title: "✂ פיצול - " + tx.description, wide: true,
+      body: h`<p class="small muted">סה"כ ${C.fmtMoney(total)} · ${C.fmtDate(tx.date)}. רשמו את החלקים שידוע לאן הלכו; מה שנשאר יישאר בשורה המקורית.</p>
+        <div id="splitRows" style="margin-top:10px"></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="splitAdd" style="margin-top:6px">+ עוד חלק</button>
+        <div class="form-grid" style="margin-top:14px"><label class="field span-2"><span>היתרה (${tx.type === "income" ? "שלא ידוע מאיפה" : "שלא ידוע לאן הלכה"}) - קטגוריה</span>
+          <select id="splitRest">${catOptions(tx.category && tx.category !== "לא מסווג" ? tx.category : "", tx.type)}</select></label></div>
+        <div class="aitem" id="splitSum" style="margin-top:10px"></div>`,
+      foot: h`<button class="btn btn-primary" data-ok>פיצול</button><button class="btn btn-outline" data-close>ביטול</button>` });
+    function addRow() {
+      var d = document.createElement("div");
+      d.className = "row split-row"; d.style.cssText = "gap:8px;margin-bottom:8px;flex-wrap:wrap";
+      UI.setHtml(d, h`<input type="number" min="0" step="0.01" class="sp-amt" placeholder="סכום ₪" style="width:130px">
+        <select class="sp-cat" style="flex:1;min-width:200px">${catOptions("", tx.type)}</select>
+        <input type="text" class="sp-note" placeholder="על מה? (אופציונלי)" style="flex:1;min-width:160px">`);
+      m.$("#splitRows").appendChild(d);
+      UI.$$("input, select", d).forEach(function (el) { el.addEventListener("input", sum); el.addEventListener("change", sum); });
+    }
+    function parts() {
+      return UI.$$(".split-row", m.el).map(function (r) {
+        return { amount: C.round2(C.num(r.querySelector(".sp-amt").value)), category: r.querySelector(".sp-cat").value, note: r.querySelector(".sp-note").value.trim() };
+      }).filter(function (p) { return p.amount > 0; });
+    }
+    function sum() {
+      var used = parts().reduce(function (s, p) { return s + p.amount; }, 0), rest = C.round2(total - used);
+      UI.setHtml(m.$("#splitSum"), rest < 0 ? h`<b class="t-bad">החלקים גדולים מהסכום הכולל ב-${C.fmtMoney(-rest)}</b>`
+        : h`<span>חלקים: <b>${C.fmtMoney(used)}</b> · נשאר בשורה המקורית: <b>${C.fmtMoney(rest)}</b></span>`);
+    }
+    addRow(); sum();
+    m.$("#splitAdd").addEventListener("click", addRow);
+    m.$("[data-ok]").addEventListener("click", async function () {
+      var ps = parts();
+      if (!ps.length) { UI.toast("יש להזין לפחות חלק אחד", true); return; }
+      if (ps.some(function (p) { return !p.category || p.category === "__new" || p.category === "לא מסווג"; })) { UI.toast("יש לבחור קטגוריה לכל חלק", true); return; }
+      var used = C.round2(ps.reduce(function (s, p) { return s + p.amount; }, 0));
+      if (used > total + 0.001) { UI.toast("החלקים גדולים מהסכום הכולל", true); return; }
+      var restCat = m.$("#splitRest").value;
+      if (restCat === "__new") restCat = "לא מסווג";
+      m.close();
+      var rows = ps.map(function (p) {
+        return { id: C.uid("ft"), date: tx.date, type: tx.type, amount: p.amount, category: p.category, account: tx.account,
+          description: tx.description + " (חלק)", notes: p.note, source: "split", splitOf: tx.id };
+      });
+      var orig = { id: tx.id, amount: C.round2(total - used), originalAmount: tx.originalAmount || tx.amount, category: restCat || tx.category };
+      if (orig.amount <= 0.001) orig.excluded = "true";   // fully split: the parts carry it all
+      await App.save("family_tx", rows, { toast: false, silent: true });
+      await App.save("family_tx", [orig], { msg: "פוצל ל-" + (ps.length + (orig.amount > 0.001 ? 1 : 0)) + " חלקים" });
+    });
+  };
+  Actions.unsplitTx = async function (t) {
+    var tx = C.byId(App.db.family_tx, t.dataset.id);
+    var kids = (App.db.family_tx || []).filter(function (x) { return x.splitOf === tx.id; });
+    if (!(await UI.confirm("ביטול פיצול", "החלקים יימחקו והשורה תחזור לסכום המקורי " + C.fmtMoney(tx.originalAmount) + ".", "ביטול הפיצול"))) return;
+    if (kids.length) await App.remove("family_tx", kids.map(function (x) { return x.id; }));
+    await App.save("family_tx", [{ id: tx.id, amount: tx.originalAmount, originalAmount: "", excluded: "" }], { msg: "הפיצול בוטל" });
+  };
+
   function txForm(t) {
     t = t || { date: C.ymd(new Date()), type: "expense", account: C.ACCOUNTS[0] };
     var m = UI.modal({
@@ -504,6 +567,13 @@
     });
     var del = m.$("[data-del]");
     if (del) del.addEventListener("click", function () { m.close(); App.remove("family_tx", t.id); });
+    if (t.originalAmount) {
+      var note = document.createElement("div");
+      note.className = "aitem"; note.style.marginTop = "12px";
+      UI.setHtml(note, h`<span>✂ השורה פוצלה (סכום מקורי ${C.fmtMoney(t.originalAmount)}).</span><button class="btn btn-ghost btn-xs" data-act="unsplitTx" data-id="${t.id}">ביטול הפיצול</button>`);
+      m.$("#txBox").appendChild(note);
+      note.querySelector("[data-act]").addEventListener("click", function () { m.close(); });
+    }
   }
   Actions.newTx = function () { txForm(null); };
   Actions.editTx = function (t) { txForm(C.byId(App.db.family_tx, t.dataset.id)); };

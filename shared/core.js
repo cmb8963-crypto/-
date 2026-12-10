@@ -764,7 +764,8 @@ var Core = (function () {
   }
 
   function txFingerprint(t) {
-    return [t.account || "", t.date || "", String(t.description || "").replace(/\s+/g, " ").trim(), round2(num(t.amount)), t.type || ""].join("|");
+    var amt = t.originalAmount !== undefined && t.originalAmount !== "" ? t.originalAmount : t.amount;
+    return [t.account || "", t.date || "", String(t.description || "").replace(/\s+/g, " ").trim(), round2(num(amt)), t.type || ""].join("|");
   }
 
   // ---------------------------------------------------------------- booking
