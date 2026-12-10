@@ -218,6 +218,35 @@ var EmailTemplates = (function () {
     return { subject: "סיכום מצב החשבון", html: layout(x.st, bal > 0.5 ? "נשאר לתשלום " + money(bal) : "מצב החשבון שלך", "מצב החשבון", body) };
   };
 
+  // 4b. Gentle payment reminder: the balance first, then what it is for. What was paid appears
+  //     only in a small line at the end; a package is mentioned only if the client has one.
+  T.payment = function (x) {
+    var a = x.account, c = x.client, bal = Core.round2(a.balance);
+    var td = 'padding:9px 10px;border-bottom:1px solid ' + C.border + ';font-family:' + FONT + ';font-size:14px;color:' + C.ink + ';';
+    var lines = a.chargeLines.slice().sort(function (p, q) { return String(p.date || "").localeCompare(String(q.date || "")); });
+    var rows = lines.map(function (l) {
+      var d = l.date ? Core.fmtDate(l.date) : "";
+      var what = l.kind === "session" ? (l.label.indexOf("ביטול") === 0 ? "ביטול באיחור" : "פגישה") + (l.date ? " · " + dayName(l.date) : "")
+        : l.kind === "package" ? l.label : l.label;
+      return '<tr><td style="' + td + 'white-space:nowrap;">' + esc(d) + '</td><td style="' + td + '">' + esc(what) + '</td><td style="' + td + 'text-align:left;white-space:nowrap;">' + money(l.amount) + '</td></tr>';
+    }).join("");
+    var table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">' +
+      '<tr><td style="' + td + 'color:' + C.muted + ';font-size:12.5px;">תאריך</td><td style="' + td + 'color:' + C.muted + ';font-size:12.5px;">פירוט</td><td style="' + td + 'color:' + C.muted + ';font-size:12.5px;text-align:left;">סכום</td></tr>' +
+      rows + '</table>';
+    var pkg = a.currentPackage;
+    var body = para("שלום " + esc(firstName(c)) + ",") +
+      para("תודה על הדרך המשותפת שלנו. רציתי להזכיר בעדינות שנותרה יתרה פתוחה לתשלום:") +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 16px;"><tr><td align="center" style="padding:18px 12px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
+        '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div><div style="font-size:30px;font-weight:700;color:' + C.goldDeep + ';margin-top:2px;">' + money(bal) + '</div></td></tr></table>' +
+      para("אודה להסדר התשלום בהקדם, בכל דרך שנוחה לך. אם כבר שילמת - תודה רבה, ואפשר להתעלם מהתזכורת.") +
+      heading("פירוט") + table +
+      (pkg && !pkg.endDate ? para('<span style="font-size:14px;">בסל הנוכחי (' + esc(pkg.name || "") + ') נשארו <strong>' + Core.round2(pkg.remaining) + " " + (pkg.unitType === "hour" ? "שעות" : "פגישות") + '</strong>.</span>') : "") +
+      '<div style="margin:12px 0 4px;font-family:' + FONT + ';font-size:13px;color:' + C.muted + ';line-height:1.8;">סה"כ ' + money(a.totalCharges) + ' · שולם עד היום ' + money(a.totalPaid) + ' · <strong style="color:' + C.ink + ';">יתרה ' + money(bal) + '</strong></div>' +
+      para("לכל שאלה אני כאן. תודה רבה!") +
+      button("לאזור האישי", x.portalUrl);
+    return { subject: "תזכורת לתשלום - יתרה של " + money(bal), html: layout(x.st, "יתרה לתשלום " + money(bal), "תזכורת לתשלום", body) };
+  };
+
   // 5. Session summary
   T.summary = function (x) {
     var s = x.session || {}, sm = x.summary || {}, a = x.account;
@@ -257,6 +286,7 @@ var EmailTemplates = (function () {
     password: "בחירת / איפוס סיסמה",
     reminder: "תזכורת לקביעת פגישה",
     account: "סיכום מצב חשבון ותשלומים",
+    payment: "תזכורת לתשלום",
     summary: "סיכום פגישה",
     invite: "זימון לפגישה"
   };
