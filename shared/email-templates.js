@@ -230,16 +230,25 @@ var EmailTemplates = (function () {
         : l.kind === "package" ? l.label : l.label;
       return '<tr><td style="' + td + 'white-space:nowrap;">' + esc(d) + '</td><td style="' + td + '">' + esc(what) + '</td><td style="' + td + 'text-align:left;white-space:nowrap;">' + money(l.amount) + '</td></tr>';
     }).join("");
-    var table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">' +
-      '<tr><td style="' + td + 'color:' + C.muted + ';font-size:12.5px;">תאריך</td><td style="' + td + 'color:' + C.muted + ';font-size:12.5px;">פירוט</td><td style="' + td + 'color:' + C.muted + ';font-size:12.5px;text-align:left;">סכום</td></tr>' +
-      rows + '</table>';
+    function grid(mid, body) {
+      var h = td + 'color:' + C.muted + ';font-size:12.5px;';
+      return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">' +
+        '<tr><td style="' + h + '">תאריך</td><td style="' + h + '">' + mid + '</td><td style="' + h + 'text-align:left;">סכום</td></tr>' + body + '</table>';
+    }
+    var table = grid("פירוט", rows);
+    var payRows = (a.payments || []).map(function (p) {
+      var d = p.date ? Core.fmtDate(p.date) + " · " + Core.hebDate(p.date) : "";
+      return '<tr><td style="' + td + 'white-space:nowrap;">' + esc(d) + '</td><td style="' + td + '">' + esc(Core.PAY_METHODS[p.method] || "תשלום") +
+        '</td><td style="' + td + 'text-align:left;white-space:nowrap;">' + money(Core.num(p.amount)) + '</td></tr>';
+    }).join("");
     var pkg = a.currentPackage;
     var body = para("שלום " + esc(firstName(c)) + ",") +
       para("תודה על הדרך המשותפת שלנו. רציתי להזכיר שנותרה יתרה פתוחה לתשלום:") +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 16px;"><tr><td align="center" style="padding:18px 12px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
         '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div><div style="font-size:30px;font-weight:700;color:' + C.goldDeep + ';margin-top:2px;">' + money(bal) + '</div></td></tr></table>' +
       para("אודה להסדר התשלום בהקדם, בכל דרך שנוחה לך. אם כבר שילמת - תודה רבה, ואפשר להתעלם מהתזכורת.") +
-      heading("פירוט") + table +
+      heading("פגישות") + table +
+      (payRows ? heading("תשלומים שהתקבלו") + grid("אמצעי תשלום", payRows) : "") +
       (pkg && !pkg.endDate ? para('<span style="font-size:14px;">בסל הנוכחי (' + esc(pkg.name || "") + ') נשארו <strong>' + Core.round2(pkg.remaining) + " " + (pkg.unitType === "hour" ? "שעות" : "פגישות") + '</strong>.</span>') : "") +
       '<div style="margin:12px 0 4px;font-family:' + FONT + ';font-size:13px;color:' + C.muted + ';line-height:1.8;">סה"כ ' + money(a.totalCharges) + ' · שולם עד היום ' + money(a.totalPaid) + ' · <strong style="color:' + C.ink + ';">יתרה ' + money(bal) + '</strong></div>' +
       (a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
