@@ -666,9 +666,12 @@ var Core = (function () {
       var group = cats[cat] && cats[cat].group;
       // money back on an expense (a returned purchase): put in an expense category, it lowers that expense
       var refund = isIncome && cat !== "לא מסווג" && group && group !== "income" && group !== "business";
-      if (refund) expense -= amt; else if (isIncome) income += amt; else expense += amt;
+      // money going out, put in an income category (e.g. returning money received): it lowers that income
+      var giveBack = !isIncome && group === "income";
+      if (refund) expense -= amt; else if (giveBack) income -= amt; else if (isIncome) income += amt; else expense += amt;
       if (!byCat[cat]) byCat[cat] = { category: cat, group: group || (isIncome ? "income" : "unexpected"), actual: 0, count: 0, refunds: 0, budget: cats[cat] ? num(cats[cat].budget) : 0 };
-      byCat[cat].actual = round2(byCat[cat].actual + (refund ? -amt : amt));
+      byCat[cat].actual = round2(byCat[cat].actual + (refund || giveBack ? -amt : amt));
+      if (giveBack) byCat[cat].deductions = round2((byCat[cat].deductions || 0) + amt);
       if (refund) byCat[cat].refunds = round2((byCat[cat].refunds || 0) + amt);
       byCat[cat].count++;
     });
