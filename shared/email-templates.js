@@ -253,7 +253,7 @@ var EmailTemplates = (function () {
       next +
       '<div style="margin:22px 0 0;font-family:' + FONT + ';font-size:15px;line-height:1.8;color:' + C.ink + ';">' +
         (next ? "לכל שאלה" : "לקביעת פגישה נוספת או לכל שאלה") + " - אפשר פשוט להשיב למייל הזה." +
-        (site ? '<br>מוזמנים להציץ באתר שלי: ' + site : "") +
+        (site ? '<br>מוזמן להיכנס להתרשם באתר שלי: ' + site : "") +
         '<br><br>תודה רבה!</div>';
     return { subject: "תזכורת לתשלום - יתרה של " + money(bal), html: layout(x.st, "יתרה לתשלום " + money(bal), "תזכורת לתשלום", body) };
   };
