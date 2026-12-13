@@ -218,6 +218,46 @@ var EmailTemplates = (function () {
     return { subject: "סיכום מצב החשבון", html: layout(x.st, bal > 0.5 ? "נשאר לתשלום " + money(bal) : "מצב החשבון שלך", "מצב החשבון", body) };
   };
 
+  // 4b. Gentle payment reminder: the balance first, then what it is for. What was paid appears
+  //     only in a small line at the end; a package is mentioned only if the client has one.
+  T.payment = function (x) {
+    var a = x.account, c = x.client, bal = Core.round2(a.balance);
+    var li = 'padding:7px 4px;border-bottom:1px solid ' + C.border + ';font-family:' + FONT + ';font-size:14px;color:' + C.ink + ';';
+    function both(d) { return Core.fmtDate(d) + " · " + Core.hebDate(d); }
+    // a collapsible list: "<details>" opens with an arrow in Apple Mail / Outlook app / most phones;
+    // mail apps that do not support it (e.g. Gmail) simply show the list open.
+    function fold(title, items) {
+      if (!items.length) return "";
+      return '<details style="margin:14px 0 4px;border:1px solid ' + C.border + ';border-radius:12px;padding:10px 14px;font-family:' + FONT + ';">' +
+        '<summary style="cursor:pointer;font-size:15px;font-weight:700;color:' + C.goldDeep + ';">' + esc(title) + ' (' + items.length + ')</summary>' +
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:8px;">' +
+        items.join("") + '</table></details>';
+    }
+    var sessions = a.chargeLines.filter(function (l) { return l.kind === "session" && l.date; })
+      .sort(function (p, q) { return String(p.date).localeCompare(String(q.date)); })
+      .map(function (l) {
+        var late = String(l.label || "").indexOf("ביטול") === 0;
+        return '<tr><td style="' + li + '">' + esc(both(l.date)) + (late ? ' <span style="color:' + C.muted + ';font-size:12.5px;">(ביטול באיחור)</span>' : "") + '</td></tr>';
+      });
+    var site = x.st.siteUrl ? '<a href="' + esc(x.st.siteUrl) + '" style="color:' + C.goldDeep + ';font-weight:700;text-decoration:none;">' + esc(String(x.st.siteUrl).replace(/^https?:\/\//, "")) + '</a>' : "";
+    var next = a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
+      : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink) : "";
+    var body = para("שלום " + esc(firstName(c)) + ",") +
+      para("תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.") +
+      // one clear box: the amount and the request, together
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 6px;"><tr><td align="center" style="padding:22px 14px 20px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
+        '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div>' +
+        '<div style="font-size:34px;font-weight:700;color:' + C.goldDeep + ';margin:2px 0 8px;">' + money(bal) + '</div>' +
+        '<div style="font-size:15px;color:' + C.ink + ';">אודה להסדר התשלום בהקדם!</div></td></tr></table>' +
+      fold("לצפייה בתאריכי הפגישות", sessions) +
+      next +
+      '<div style="margin:22px 0 0;font-family:' + FONT + ';font-size:15px;line-height:1.8;color:' + C.ink + ';">' +
+        (next ? "לכל שאלה" : "לקביעת פגישה נוספת או לכל שאלה") + " - אפשר פשוט להשיב למייל הזה." +
+        (site ? '<br>מוזמן להיכנס להתרשם באתר שלי: ' + site : "") +
+        '<br><br>תודה רבה!</div>';
+    return { subject: "תזכורת לתשלום - יתרה של " + money(bal), html: layout(x.st, "יתרה לתשלום " + money(bal), "תזכורת לתשלום", body) };
+  };
+
   // 5. Session summary
   T.summary = function (x) {
     var s = x.session || {}, sm = x.summary || {}, a = x.account;
@@ -257,6 +297,7 @@ var EmailTemplates = (function () {
     password: "בחירת / איפוס סיסמה",
     reminder: "תזכורת לקביעת פגישה",
     account: "סיכום מצב חשבון ותשלומים",
+    payment: "תזכורת לתשלום",
     summary: "סיכום פגישה",
     invite: "זימון לפגישה"
   };

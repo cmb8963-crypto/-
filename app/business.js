@@ -372,6 +372,7 @@
           <button class="btn btn-outline btn-sm" data-act="emailPick" data-client="${id}" data-template="summary">✉ סיכום פגישה</button>
           <button class="btn btn-outline btn-sm" data-act="email" data-client="${id}" data-template="invite">📅 זימון</button>
           <button class="btn btn-outline btn-sm" data-act="email" data-client="${id}" data-template="account">💳 מצב חשבון</button>
+          <button class="btn btn-outline btn-sm" data-act="email" data-client="${id}" data-template="payment">💰 תזכורת לתשלום</button>
           <button class="btn btn-outline btn-sm" data-act="email" data-client="${id}" data-template="reminder">⏰ תזכורת</button>
           <button class="btn btn-outline btn-sm" data-act="email" data-client="${id}" data-template="welcome">🔑 הזמנה לאזור האישי</button>
         </div>
