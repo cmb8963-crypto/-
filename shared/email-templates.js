@@ -222,35 +222,34 @@ var EmailTemplates = (function () {
   //     only in a small line at the end; a package is mentioned only if the client has one.
   T.payment = function (x) {
     var a = x.account, c = x.client, bal = Core.round2(a.balance);
-    var td = 'padding:9px 10px;border-bottom:1px solid ' + C.border + ';font-family:' + FONT + ';font-size:14px;color:' + C.ink + ';';
-    var lines = a.chargeLines.slice().sort(function (p, q) { return String(p.date || "").localeCompare(String(q.date || "")); });
-    var rows = lines.map(function (l) {
-      var d = l.date ? Core.fmtDate(l.date) + " · " + Core.hebDate(l.date) : "";
-      var what = l.kind === "session" ? (l.label.indexOf("ביטול") === 0 ? "ביטול באיחור" : "פגישה") + (l.date ? " · " + dayName(l.date) : "")
-        : l.kind === "package" ? l.label : l.label;
-      return '<tr><td style="' + td + 'white-space:nowrap;">' + esc(d) + '</td><td style="' + td + '">' + esc(what) + '</td><td style="' + td + 'text-align:left;white-space:nowrap;">' + money(l.amount) + '</td></tr>';
-    }).join("");
-    function grid(mid, body) {
-      var h = td + 'color:' + C.muted + ';font-size:12.5px;';
-      return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">' +
-        '<tr><td style="' + h + '">תאריך</td><td style="' + h + '">' + mid + '</td><td style="' + h + 'text-align:left;">סכום</td></tr>' + body + '</table>';
+    var li = 'padding:7px 4px;border-bottom:1px solid ' + C.border + ';font-family:' + FONT + ';font-size:14px;color:' + C.ink + ';';
+    function both(d) { return Core.fmtDate(d) + " · " + Core.hebDate(d); }
+    // a collapsible list: "<details>" opens with an arrow in Apple Mail / Outlook app / most phones;
+    // mail apps that do not support it (e.g. Gmail) simply show the list open.
+    function fold(title, items) {
+      if (!items.length) return "";
+      return '<details style="margin:14px 0 4px;border:1px solid ' + C.border + ';border-radius:12px;padding:10px 14px;font-family:' + FONT + ';">' +
+        '<summary style="cursor:pointer;font-size:15px;font-weight:700;color:' + C.goldDeep + ';">' + esc(title) + ' (' + items.length + ')</summary>' +
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:8px;">' +
+        items.join("") + '</table></details>';
     }
-    var table = grid("פירוט", rows);
-    var payRows = (a.payments || []).map(function (p) {
-      var d = p.date ? Core.fmtDate(p.date) + " · " + Core.hebDate(p.date) : "";
-      return '<tr><td style="' + td + 'white-space:nowrap;">' + esc(d) + '</td><td style="' + td + '">' + esc(Core.PAY_METHODS[p.method] || "תשלום") +
-        '</td><td style="' + td + 'text-align:left;white-space:nowrap;">' + money(Core.num(p.amount)) + '</td></tr>';
-    }).join("");
-    var pkg = a.currentPackage;
+    var sessions = a.chargeLines.filter(function (l) { return l.kind === "session" && l.date; })
+      .sort(function (p, q) { return String(p.date).localeCompare(String(q.date)); })
+      .map(function (l) {
+        var late = String(l.label || "").indexOf("ביטול") === 0;
+        return '<tr><td style="' + li + '">' + esc(both(l.date)) + (late ? ' <span style="color:' + C.muted + ';font-size:12.5px;">(ביטול באיחור)</span>' : "") + '</td></tr>';
+      });
+    var pays = (a.payments || []).filter(function (p) { return p.date; }).map(function (p) {
+      return '<tr><td style="' + li + '">' + esc(both(p.date)) + '</td><td style="' + li + 'color:' + C.muted + ';">' + esc(Core.PAY_METHODS[p.method] || "") +
+        '</td><td style="' + li + 'text-align:left;white-space:nowrap;">' + money(Core.num(p.amount)) + '</td></tr>';
+    });
     var body = para("שלום " + esc(firstName(c)) + ",") +
       para("תודה על הדרך המשותפת שלנו. רציתי להזכיר שנותרה יתרה פתוחה לתשלום:") +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 16px;"><tr><td align="center" style="padding:18px 12px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
         '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div><div style="font-size:30px;font-weight:700;color:' + C.goldDeep + ';margin-top:2px;">' + money(bal) + '</div></td></tr></table>' +
       para("אודה להסדר התשלום בהקדם, בכל דרך שנוחה לך. אם כבר שילמת - תודה רבה, ואפשר להתעלם מהתזכורת.") +
-      heading("פגישות") + table +
-      (payRows ? heading("תשלומים שהתקבלו") + grid("אמצעי תשלום", payRows) : "") +
-      (pkg && !pkg.endDate ? para('<span style="font-size:14px;">בסל הנוכחי (' + esc(pkg.name || "") + ') נשארו <strong>' + Core.round2(pkg.remaining) + " " + (pkg.unitType === "hour" ? "שעות" : "פגישות") + '</strong>.</span>') : "") +
-      '<div style="margin:12px 0 4px;font-family:' + FONT + ';font-size:13px;color:' + C.muted + ';line-height:1.8;">סה"כ ' + money(a.totalCharges) + ' · שולם עד היום ' + money(a.totalPaid) + ' · <strong style="color:' + C.ink + ';">יתרה ' + money(bal) + '</strong></div>' +
+      fold("תאריכי הפגישות", sessions) +
+      fold("תשלומים שהתקבלו", pays) +
       (a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
         : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink)
         : para("לקביעת פגישה נוספת - אפשר פשוט להשיב למייל הזה.")) +
