@@ -127,6 +127,7 @@ var Core = (function () {
     coachName: "חיים מאיר ברויער",
     businessName: "חיים מאיר ברויער - ייעוץ וליווי",
     siteUrl: "https://chaimbreuer.co.il",
+    bookingLink: "",               // link for "book another meeting" in e-mails (booking page / WhatsApp); empty = "reply to this e-mail"
     weeklySessionTarget: 15,
     monthlySessionTarget: "",      // empty => weekly * 4.33
     monthlyIncomeTarget: 16000,
@@ -891,6 +892,60 @@ var Core = (function () {
     return tie ? null : best;
   }
 
+  // ---------------------------------------------------------------- Hebrew date
+  // Gregorian -> Hebrew calendar (arithmetic, after "Calendrical Calculations"), so the
+  // server can print Hebrew dates too, without depending on Intl calendar support.
+  var HEB_EPOCH = -1373427;
+  function mod(a, b) { return a - b * Math.floor(a / b); }
+  function hebLeap(y) { return mod(7 * y + 1, 19) < 7; }
+  function hebElapsed(y) {
+    var months = Math.floor((235 * y - 234) / 19), parts = 12084 + 13753 * months;
+    var days = 29 * months + Math.floor(parts / 25920);
+    return mod(3 * (days + 1), 7) < 3 ? days + 1 : days;
+  }
+  function hebNewYear(y) {
+    var a = hebElapsed(y - 1), b = hebElapsed(y), c = hebElapsed(y + 1);
+    return HEB_EPOCH + b + (c - b === 356 ? 2 : b - a === 382 ? 1 : 0);
+  }
+  function hebYearDays(y) { return hebNewYear(y + 1) - hebNewYear(y); }
+  function hebMonthDays(m, y) {
+    if (m === 2 || m === 4 || m === 6 || m === 10 || m === 13) return 29;
+    if (m === 12 && !hebLeap(y)) return 29;
+    var n = hebYearDays(y) % 10;   // 3 = deficient, 4 = regular, 5 = complete (353/354/355, 383/384/385)
+    if (m === 8 && n !== 5) return 29;
+    if (m === 9 && n === 3) return 29;
+    return 30;
+  }
+  function fixedFromGreg(y, m, d) {
+    var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    return 365 * (y - 1) + Math.floor((y - 1) / 4) - Math.floor((y - 1) / 100) + Math.floor((y - 1) / 400) +
+      Math.floor((367 * m - 362) / 12) + (m <= 2 ? 0 : leap ? -1 : -2) + d;
+  }
+  function fixedFromHeb(y, m, d) {
+    var last = hebLeap(y) ? 13 : 12, sum = 0, k;
+    if (m < 7) { for (k = 7; k <= last; k++) sum += hebMonthDays(k, y); for (k = 1; k < m; k++) sum += hebMonthDays(k, y); }
+    else for (k = 7; k < m; k++) sum += hebMonthDays(k, y);
+    return hebNewYear(y) + sum + d - 1;
+  }
+  var HEB_MONTHS = { 1: "ניסן", 2: "אייר", 3: "סיון", 4: "תמוז", 5: "אב", 6: "אלול", 7: "תשרי", 8: "חשון", 9: "כסלו", 10: "טבת", 11: "שבט", 12: "אדר", 13: "אדר ב׳" };
+  function gematria(n) {
+    var ones = ["", "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט"], tens = ["", "י", "כ", "ל"];
+    var t = n === 15 ? "טו" : n === 16 ? "טז" : tens[Math.floor(n / 10)] + ones[n % 10];
+    return t.length === 1 ? t + "׳" : t.slice(0, -1) + "״" + t.slice(-1);
+  }
+  // "2026-05-10" -> "כ״ג אייר"
+  function hebDate(s) {
+    var d = toDate(s); if (!d) return "";
+    var date = fixedFromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    var y = Math.floor((date - HEB_EPOCH) / (35975351 / 98496));
+    while (hebNewYear(y + 1) <= date) y++;
+    var m = date < fixedFromHeb(y, 1, 1) ? 7 : 1;
+    while (date > fixedFromHeb(y, m, hebMonthDays(m, y))) m = m === (hebLeap(y) ? 13 : 12) ? 1 : m + 1;
+    var day = date - fixedFromHeb(y, m, 1) + 1;
+    var name = m === 12 && hebLeap(y) ? "אדר א׳" : HEB_MONTHS[m];
+    return gematria(day) + " " + name;
+  }
+
   function escapeHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
@@ -911,7 +966,7 @@ var Core = (function () {
     businessMonth: businessMonth, kpi: kpi, categorize: categorize, classify: classify, isCardBill: isCardBill, matchClientPayments: matchClientPayments, matchTransfers: matchTransfers,
     BRANCH_CATEGORY: BRANCH_CATEGORY, familyMonth: familyMonth,
     loansSummary: loansSummary, txFingerprint: txFingerprint, freeSlots: freeSlots, hmToMin: hmToMin,
-    minToHm: minToHm, portalView: portalView, nameTokens: nameTokens, matchClient: matchClient, escapeHtml: escapeHtml
+    minToHm: minToHm, portalView: portalView, nameTokens: nameTokens, matchClient: matchClient, escapeHtml: escapeHtml, hebDate: hebDate
   };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = Core;
@@ -1136,6 +1191,46 @@ var EmailTemplates = (function () {
     return { subject: "סיכום מצב החשבון", html: layout(x.st, bal > 0.5 ? "נשאר לתשלום " + money(bal) : "מצב החשבון שלך", "מצב החשבון", body) };
   };
 
+  // 4b. Gentle payment reminder: the balance first, then what it is for. What was paid appears
+  //     only in a small line at the end; a package is mentioned only if the client has one.
+  T.payment = function (x) {
+    var a = x.account, c = x.client, bal = Core.round2(a.balance);
+    var li = 'padding:7px 4px;border-bottom:1px solid ' + C.border + ';font-family:' + FONT + ';font-size:14px;color:' + C.ink + ';';
+    function both(d) { return Core.fmtDate(d) + " · " + Core.hebDate(d); }
+    // a collapsible list: "<details>" opens with an arrow in Apple Mail / Outlook app / most phones;
+    // mail apps that do not support it (e.g. Gmail) simply show the list open.
+    function fold(title, items) {
+      if (!items.length) return "";
+      return '<details style="margin:14px 0 4px;border:1px solid ' + C.border + ';border-radius:12px;padding:10px 14px;font-family:' + FONT + ';">' +
+        '<summary style="cursor:pointer;font-size:15px;font-weight:700;color:' + C.goldDeep + ';">' + esc(title) + ' (' + items.length + ')</summary>' +
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:8px;">' +
+        items.join("") + '</table></details>';
+    }
+    var sessions = a.chargeLines.filter(function (l) { return l.kind === "session" && l.date; })
+      .sort(function (p, q) { return String(p.date).localeCompare(String(q.date)); })
+      .map(function (l) {
+        var late = String(l.label || "").indexOf("ביטול") === 0;
+        return '<tr><td style="' + li + '">' + esc(both(l.date)) + (late ? ' <span style="color:' + C.muted + ';font-size:12.5px;">(ביטול באיחור)</span>' : "") + '</td></tr>';
+      });
+    var site = x.st.siteUrl ? '<a href="' + esc(x.st.siteUrl) + '" style="color:' + C.goldDeep + ';font-weight:700;text-decoration:none;">' + esc(String(x.st.siteUrl).replace(/^https?:\/\//, "")) + '</a>' : "";
+    var next = a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
+      : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink) : "";
+    var body = para("שלום " + esc(firstName(c)) + ",") +
+      para("תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.") +
+      // one clear box: the amount and the request, together
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 6px;"><tr><td align="center" style="padding:22px 14px 20px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
+        '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div>' +
+        '<div style="font-size:34px;font-weight:700;color:' + C.goldDeep + ';margin:2px 0 8px;">' + money(bal) + '</div>' +
+        '<div style="font-size:15px;color:' + C.ink + ';">אודה להסדר התשלום בהקדם!</div></td></tr></table>' +
+      fold("לצפייה בתאריכי הפגישות", sessions) +
+      next +
+      '<div style="margin:22px 0 0;font-family:' + FONT + ';font-size:15px;line-height:1.8;color:' + C.ink + ';">' +
+        (next ? "לכל שאלה" : "לקביעת פגישה נוספת או לכל שאלה") + " - אפשר פשוט להשיב למייל הזה." +
+        (site ? '<br>מוזמן להיכנס להתרשם באתר שלי: ' + site : "") +
+        '<br><br>תודה רבה!</div>';
+    return { subject: "תזכורת לתשלום - יתרה של " + money(bal), html: layout(x.st, "יתרה לתשלום " + money(bal), "תזכורת לתשלום", body) };
+  };
+
   // 5. Session summary
   T.summary = function (x) {
     var s = x.session || {}, sm = x.summary || {}, a = x.account;
@@ -1175,6 +1270,7 @@ var EmailTemplates = (function () {
     password: "בחירת / איפוס סיסמה",
     reminder: "תזכורת לקביעת פגישה",
     account: "סיכום מצב חשבון ותשלומים",
+    payment: "תזכורת לתשלום",
     summary: "סיכום פגישה",
     invite: "זימון לפגישה"
   };
