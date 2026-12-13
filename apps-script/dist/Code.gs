@@ -1202,7 +1202,7 @@ var EmailTemplates = (function () {
     function fold(title, items) {
       if (!items.length) return "";
       return '<details style="margin:14px 0 4px;border:1px solid ' + C.border + ';border-radius:12px;padding:10px 14px;font-family:' + FONT + ';">' +
-        '<summary style="cursor:pointer;font-size:15px;font-weight:700;color:' + C.goldDeep + ';">' + esc(title) + ' (' + items.length + ')</summary>' +
+        '<summary style="cursor:pointer;font-size:15px;font-weight:700;color:' + C.goldDeep + ';">' + esc(title) + '</summary>' +
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:8px;">' +
         items.join("") + '</table></details>';
     }
@@ -1226,7 +1226,7 @@ var EmailTemplates = (function () {
       next +
       '<div style="margin:22px 0 0;font-family:' + FONT + ';font-size:15px;line-height:1.8;color:' + C.ink + ';">' +
         (next ? "לכל שאלה" : "לקביעת פגישה נוספת או לכל שאלה") + " - אפשר פשוט להשיב למייל הזה." +
-        (site ? '<br>מוזמן להיכנס להתרשם באתר שלי: ' + site : "") +
+        (site ? '<br>מוזמן להיכנס להתרשם: ' + site : "") +
         '<br><br>תודה רבה!</div>';
     return { subject: "תזכורת לתשלום - יתרה של " + money(bal), html: layout(x.st, "יתרה לתשלום " + money(bal), "תזכורת לתשלום", body) };
   };
