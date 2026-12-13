@@ -239,17 +239,22 @@ var EmailTemplates = (function () {
         var late = String(l.label || "").indexOf("ביטול") === 0;
         return '<tr><td style="' + li + '">' + esc(both(l.date)) + (late ? ' <span style="color:' + C.muted + ';font-size:12.5px;">(ביטול באיחור)</span>' : "") + '</td></tr>';
       });
+    var site = x.st.siteUrl ? '<a href="' + esc(x.st.siteUrl) + '" style="color:' + C.goldDeep + ';font-weight:700;text-decoration:none;">' + esc(String(x.st.siteUrl).replace(/^https?:\/\//, "")) + '</a>' : "";
+    var next = a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
+      : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink) : "";
     var body = para("שלום " + esc(firstName(c)) + ",") +
-      para("תודה על הדרך המשותפת שלנו. רציתי להזכיר שנותרה יתרה פתוחה לתשלום:") +
-      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 16px;"><tr><td align="center" style="padding:18px 12px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
-        '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div><div style="font-size:30px;font-weight:700;color:' + C.goldDeep + ';margin-top:2px;">' + money(bal) + '</div></td></tr></table>' +
-      para("אודה להסדר התשלום בהקדם!") +
-      fold("תאריכי הפגישות", sessions) +
-      (a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
-        : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink)
-        : para("לקביעת פגישה נוספת - אפשר פשוט להשיב למייל הזה.")) +
-      (x.st.siteUrl ? para('<span style="font-size:14px;">מוזמנים להציץ באתר שלי: <a href="' + esc(x.st.siteUrl) + '" style="color:' + C.goldDeep + ';font-weight:700;">' + esc(String(x.st.siteUrl).replace(/^https?:\/\//, "")) + '</a></span>') : "") +
-      para("לכל שאלה אני כאן. תודה רבה!");
+      para("תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.") +
+      // one clear box: the amount and the request, together
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 6px;"><tr><td align="center" style="padding:22px 14px 20px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
+        '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div>' +
+        '<div style="font-size:34px;font-weight:700;color:' + C.goldDeep + ';margin:2px 0 8px;">' + money(bal) + '</div>' +
+        '<div style="font-size:15px;color:' + C.ink + ';">אודה להסדר התשלום בהקדם!</div></td></tr></table>' +
+      fold("לצפייה בתאריכי הפגישות", sessions) +
+      next +
+      '<div style="margin:22px 0 0;font-family:' + FONT + ';font-size:15px;line-height:1.8;color:' + C.ink + ';">' +
+        (next ? "לכל שאלה" : "לקביעת פגישה נוספת או לכל שאלה") + " - אפשר פשוט להשיב למייל הזה." +
+        (site ? '<br>מוזמנים להציץ באתר שלי: ' + site : "") +
+        '<br><br>תודה רבה!</div>';
     return { subject: "תזכורת לתשלום - יתרה של " + money(bal), html: layout(x.st, "יתרה לתשלום " + money(bal), "תזכורת לתשלום", body) };
   };
 
