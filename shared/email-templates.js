@@ -239,17 +239,12 @@ var EmailTemplates = (function () {
         var late = String(l.label || "").indexOf("ביטול") === 0;
         return '<tr><td style="' + li + '">' + esc(both(l.date)) + (late ? ' <span style="color:' + C.muted + ';font-size:12.5px;">(ביטול באיחור)</span>' : "") + '</td></tr>';
       });
-    var pays = (a.payments || []).filter(function (p) { return p.date; }).map(function (p) {
-      return '<tr><td style="' + li + '">' + esc(both(p.date)) + '</td><td style="' + li + 'color:' + C.muted + ';">' + esc(Core.PAY_METHODS[p.method] || "") +
-        '</td><td style="' + li + 'text-align:left;white-space:nowrap;">' + money(Core.num(p.amount)) + '</td></tr>';
-    });
     var body = para("שלום " + esc(firstName(c)) + ",") +
       para("תודה על הדרך המשותפת שלנו. רציתי להזכיר שנותרה יתרה פתוחה לתשלום:") +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 16px;"><tr><td align="center" style="padding:18px 12px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
         '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div><div style="font-size:30px;font-weight:700;color:' + C.goldDeep + ';margin-top:2px;">' + money(bal) + '</div></td></tr></table>' +
       para("אודה להסדר התשלום בהקדם, בכל דרך שנוחה לך. אם כבר שילמת - תודה רבה, ואפשר להתעלם מהתזכורת.") +
       fold("תאריכי הפגישות", sessions) +
-      fold("תשלומים שהתקבלו", pays) +
       (a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
         : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink)
         : para("לקביעת פגישה נוספת - אפשר פשוט להשיב למייל הזה.")) +
