@@ -47,6 +47,11 @@ var EmailTemplates = (function () {
     if (!t) return "";
     return para(t.split(/\r?\n/).map(esc).join("<br>"));
   }
+  // the opening paragraph the coach can edit in place in the preview (x.intro overrides the saved text)
+  function intro(x, key) {
+    var t = String((x && x.intro) || (x && x.st && x.st[key]) || Core.DEFAULT_SETTINGS[key] || "").trim();
+    return para(t.split(/\r?\n/).map(esc).join("<br>")).replace("<p ", '<p data-edit="intro" ');
+  }
   function para(html) {
     return '<p style="margin:0 0 12px;font-family:' + FONT + ';font-size:15.5px;line-height:1.75;color:' + C.ink + ';">' + html + '</p>';
   }
@@ -211,7 +216,7 @@ var EmailTemplates = (function () {
 
     var body = para("שלום " + esc(firstName(c)) + ",") +
       note(x) +
-      para("להלן סיכום מצב החשבון שלך נכון להיום:") +
+      intro(x, "accountIntro") +
       summary +
       (bought.length ? heading("מה כולל החשבון") + table(["פירוט", "סכום"], bought, ["סה\"כ", money(a.totalCharges)]) : "") +
       heading("תשלומים שהתקבלו") +
@@ -250,7 +255,7 @@ var EmailTemplates = (function () {
     var next = a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
       : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink) : "";
     var body = para("שלום " + esc(firstName(c)) + ",") +
-      para("תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.") +
+      intro(x, "paymentIntro") +
       note(x) +
       // one clear box: the amount and the request, together
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 6px;"><tr><td align="center" style="padding:22px 14px 20px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +

@@ -884,7 +884,7 @@ function buildEmail(template, clientId, opts) {
   if (!c) throw new Error("לקוח לא נמצא");
   var acc = Core.clientAccount(d, clientId, new Date());
   var base = portalBase();
-  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity, note: String(opts.note || "").slice(0, 2000) };
+  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity, note: String(opts.note || "").slice(0, 2000), intro: String(opts.intro || "").slice(0, 2000) };
   if (template === "welcome" || template === "password") {
     var hours = opts.ttlHours || SETUP_TTL_H;
     ctx.setupUrl = base + "?setup=" + encodeURIComponent(sign({ r: "setup", c: c.id, v: String(c._passVer || "0"), exp: Date.now() + hours * 3600e3 }));
@@ -906,7 +906,7 @@ function sendTemplate(template, clientId, opts) {
   var st = Core.settingsOf(loadDb());
   MailApp.sendEmail({ to: r.to, subject: opts.subject || r.subject, htmlBody: r.html, name: st.coachName || "",
     body: "לצפייה בהודעה יש לפתוח אותה בתצוגת HTML." });
-  upsertRows("email_log", [{ id: Core.uid("em"), clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.note || "").slice(0, 2000) }]);
+  upsertRows("email_log", [{ id: Core.uid("em"), clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.intro || opts.note || "").slice(0, 2000) }]);
   if (template === "summary" && opts.sessionId) {
     var sm = readTable("summaries").filter(function (s) { return s.sessionId === opts.sessionId; })[0];
     if (sm) upsertRows("summaries", [{ id: sm.id, sentAt: Core.ymdhm(new Date()), shared: "true" }]);
