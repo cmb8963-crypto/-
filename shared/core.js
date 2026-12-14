@@ -416,7 +416,8 @@ var Core = (function () {
       totalCharges: totalCharges,
       totalPaid: totalPaid,
       balance: round2(totalCharges - totalPaid),   // > 0 => client owes
-      renewalAlert: !!renewal,
+      renewalAlert: false,          // package-renewal reminders turned off (renewals are entered by hand)
+      nearRenewal: !!renewal,
       nextSession: upcoming[0] || null,
       upcoming: upcoming,
       awaiting: awaiting,
