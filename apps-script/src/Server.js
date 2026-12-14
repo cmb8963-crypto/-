@@ -942,12 +942,12 @@ function monthlyAdminMails(d, st, now, accs) {
       var rows = monthly.map(function (a) {
         var line = a.chargeLines.filter(function (l) { return l.kind === "monthly" && l.month === mk; })[0];
         return "<tr><td " + cell + ">" + link(app + "#biz/client/" + a.client.id + "/finance", a.client.name) + "</td><td " + cell + ">" +
-          (line ? Core.fmtMoney(line.amount) : "—") + "</td></tr>";
+          (line ? "נקבע: " + Core.fmtMoney(line.amount) : '<b style="color:#b5651d;">עדיין לא נקבע</b> (המחיר הרגיל: ' + Core.fmtMoney(Core.num(a.client.monthlyFee)) + ")") + "</td></tr>";
       }).join("");
       notifyAdminHtml("סוף חודש " + Core.monthLabel(mk) + " - לקוחות בליווי חודשי",
-        "<p>היום החודש מסתיים. אלה הלקוחות בליווי חודשי והסכום שרשום להם כרגע ל" + esc(Core.monthLabel(mk)) + ":</p>" +
+        "<p>היום החודש מסתיים. אלה הלקוחות בליווי חודשי - כדאי לקבוע לכל אחד כמה עליו לשלם על " + esc(Core.monthLabel(mk)) + ":</p>" +
         '<table style="border-collapse:collapse;margin:8px 0 14px;">' + rows + "</table>" +
-        "<p>כדי לשנות סכום: לוחצים על שם הלקוח, ובלשונית הכספים לוחצים על ✎ ליד שורת החודש.</p>");
+        "<p>לוחצים על שם הלקוח, ובכרטסת לוחצים \"קביעת סכום\" ליד שורת החודש. חודש שלא נקבע לו סכום יחויב מחר במחיר הרגיל.</p>");
     }
   }
   if (now.getDate() === 4) {

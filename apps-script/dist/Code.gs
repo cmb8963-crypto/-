@@ -328,15 +328,19 @@ var Core = (function () {
     var model = client.pricingModel || "single";
     var rate = effectiveRate(client);
     var discountNote = num(client.discount) > 0 ? " - כולל הנחה " + fmtMoney(client.discount) : "";
-    var chargeLines = [];
+    var chargeLines = [], pendingMonth = null;
     packages.forEach(function (p) {
       chargeLines.push({ date: p.startDate, label: (p.name || "סל") + (p.endDate ? " - כל הפגישות עד " + fmtDate(p.endDate) : "") + (p.discount > 0 ? " (" + fmtMoney(p.listPrice) + " פחות הנחה " + fmtMoney(p.discount) + ")" : ""),
         amount: p.price, kind: "package", packageId: p.id });
     });
     if (model === "monthly") {
       var ov = monthlyOverrides(client);
+      var curMk = thisMonth(now || new Date());
       monthlyMonths(client, overflowSessions, now).forEach(function (mk) {
         var special = ov[mk] !== undefined;
+        // the running month is billed only once its amount is set (at the end of the month);
+        // a month that has ended without a set amount is billed at the regular monthly fee
+        if (mk === curMk && !special) { pendingMonth = { month: mk, fee: num(client.monthlyFee) }; return; }
         chargeLines.push({ date: mk + "-01", label: "ליווי חודשי - " + monthLabel(mk) + " (1-" + daysInMonth(mk) + " בחודש)" + (special && num(ov[mk]) !== num(client.monthlyFee) ? " - מחיר מיוחד" : ""),
           amount: special ? num(ov[mk]) : num(client.monthlyFee), kind: "monthly", month: mk });
       });
@@ -423,6 +427,7 @@ var Core = (function () {
       renewalAlert: false,          // package-renewal reminders turned off (renewals are entered by hand)
       nearRenewal: !!renewal,
       nextSession: upcoming[0] || null,
+      pendingMonth: pendingMonth,
       upcoming: upcoming,
       awaiting: awaiting,
       lastHeld: held.length ? held[held.length - 1] : null
@@ -2241,12 +2246,12 @@ function monthlyAdminMails(d, st, now, accs) {
       var rows = monthly.map(function (a) {
         var line = a.chargeLines.filter(function (l) { return l.kind === "monthly" && l.month === mk; })[0];
         return "<tr><td " + cell + ">" + link(app + "#biz/client/" + a.client.id + "/finance", a.client.name) + "</td><td " + cell + ">" +
-          (line ? Core.fmtMoney(line.amount) : "—") + "</td></tr>";
+          (line ? "נקבע: " + Core.fmtMoney(line.amount) : '<b style="color:#b5651d;">עדיין לא נקבע</b> (המחיר הרגיל: ' + Core.fmtMoney(Core.num(a.client.monthlyFee)) + ")") + "</td></tr>";
       }).join("");
       notifyAdminHtml("סוף חודש " + Core.monthLabel(mk) + " - לקוחות בליווי חודשי",
-        "<p>היום החודש מסתיים. אלה הלקוחות בליווי חודשי והסכום שרשום להם כרגע ל" + esc(Core.monthLabel(mk)) + ":</p>" +
+        "<p>היום החודש מסתיים. אלה הלקוחות בליווי חודשי - כדאי לקבוע לכל אחד כמה עליו לשלם על " + esc(Core.monthLabel(mk)) + ":</p>" +
         '<table style="border-collapse:collapse;margin:8px 0 14px;">' + rows + "</table>" +
-        "<p>כדי לשנות סכום: לוחצים על שם הלקוח, ובלשונית הכספים לוחצים על ✎ ליד שורת החודש.</p>");
+        "<p>לוחצים על שם הלקוח, ובכרטסת לוחצים \"קביעת סכום\" ליד שורת החודש. חודש שלא נקבע לו סכום יחויב מחר במחיר הרגיל.</p>");
     }
   }
   if (now.getDate() === 4) {

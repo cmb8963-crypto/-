@@ -324,15 +324,19 @@ var Core = (function () {
     var model = client.pricingModel || "single";
     var rate = effectiveRate(client);
     var discountNote = num(client.discount) > 0 ? " - כולל הנחה " + fmtMoney(client.discount) : "";
-    var chargeLines = [];
+    var chargeLines = [], pendingMonth = null;
     packages.forEach(function (p) {
       chargeLines.push({ date: p.startDate, label: (p.name || "סל") + (p.endDate ? " - כל הפגישות עד " + fmtDate(p.endDate) : "") + (p.discount > 0 ? " (" + fmtMoney(p.listPrice) + " פחות הנחה " + fmtMoney(p.discount) + ")" : ""),
         amount: p.price, kind: "package", packageId: p.id });
     });
     if (model === "monthly") {
       var ov = monthlyOverrides(client);
+      var curMk = thisMonth(now || new Date());
       monthlyMonths(client, overflowSessions, now).forEach(function (mk) {
         var special = ov[mk] !== undefined;
+        // the running month is billed only once its amount is set (at the end of the month);
+        // a month that has ended without a set amount is billed at the regular monthly fee
+        if (mk === curMk && !special) { pendingMonth = { month: mk, fee: num(client.monthlyFee) }; return; }
         chargeLines.push({ date: mk + "-01", label: "ליווי חודשי - " + monthLabel(mk) + " (1-" + daysInMonth(mk) + " בחודש)" + (special && num(ov[mk]) !== num(client.monthlyFee) ? " - מחיר מיוחד" : ""),
           amount: special ? num(ov[mk]) : num(client.monthlyFee), kind: "monthly", month: mk });
       });
@@ -419,6 +423,7 @@ var Core = (function () {
       renewalAlert: false,          // package-renewal reminders turned off (renewals are entered by hand)
       nearRenewal: !!renewal,
       nextSession: upcoming[0] || null,
+      pendingMonth: pendingMonth,
       upcoming: upcoming,
       awaiting: awaiting,
       lastHeld: held.length ? held[held.length - 1] : null

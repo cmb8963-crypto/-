@@ -451,9 +451,10 @@
     </div>
     <div class="card section"><div class="card-title"><h3>כרטסת - חיובים מול תשלומים</h3><span class="sub">כל חיוב נוצר אוטומטית מסטטוס הפגישות, הסלים והחיובים החד-פעמיים</span></div>
       <div class="table-wrap"><table class="t ledger"><thead><tr><th>תאריך</th><th>פירוט</th><th class="n">חיוב</th><th class="n">תשלום</th></tr></thead><tbody>
-      ${a.chargeLines.map(function (l) { return { d: l.date, t: l.label, c: l.amount, m: l.kind === "monthly" ? l.month : "" }; }).concat(a.payments.map(function (p) { return { d: p.date, t: "תשלום - " + (C.PAY_METHODS[p.method] || ""), p: C.num(p.amount) }; }))
+      ${a.chargeLines.map(function (l) { return { d: l.date, t: l.label, c: l.amount, m: l.kind === "monthly" ? l.month : "" }; })
+        .concat(a.pendingMonth ? [{ d: a.pendingMonth.month + "-01", t: "ליווי חודשי - " + C.monthLabel(a.pendingMonth.month) + " · ייקבע בסוף החודש (עדיין לא חויב)", m: a.pendingMonth.month, pend: true }] : []).concat(a.payments.map(function (p) { return { d: p.date, t: "תשלום - " + (C.PAY_METHODS[p.method] || ""), p: C.num(p.amount) }; }))
         .sort(function (x, y) { return String(x.d || "").localeCompare(String(y.d || "")); })
-        .map(function (l) { return h`<tr><td>${C.fmtDate(l.d) || "—"}</td><td>${l.t}${l.m ? h` <button class="btn btn-ghost btn-xs" data-act="monthFee" data-client="${c.id}" data-m="${l.m}" title="שינוי הסכום לחודש הזה" aria-label="שינוי סכום">✎</button>` : ""}</td><td class="n">${l.c !== undefined ? C.fmtMoney(l.c) : ""}</td><td class="n neg">${l.p !== undefined ? C.fmtMoney(l.p) : ""}</td></tr>`; })}
+        .map(function (l) { return h`<tr class="${l.pend ? "muted" : ""}"><td>${C.fmtDate(l.d) || "—"}</td><td>${l.t}${l.m ? (l.pend ? h` <button class="btn btn-outline btn-xs" data-act="monthFee" data-client="${c.id}" data-m="${l.m}">קביעת סכום</button>` : h` <button class="btn btn-ghost btn-xs" data-act="monthFee" data-client="${c.id}" data-m="${l.m}" title="שינוי הסכום לחודש הזה" aria-label="שינוי סכום">✎</button>`) : ""}</td><td class="n">${l.c !== undefined ? C.fmtMoney(l.c) : ""}</td><td class="n neg">${l.p !== undefined ? C.fmtMoney(l.p) : ""}</td></tr>`; })}
       </tbody><tfoot><tr><td colspan="2">${a.balance > 0.5 ? "יתרת חוב" : a.balance < -0.5 ? "יתרת זכות" : "מאוזן"}</td><td class="n">${C.fmtMoney(a.totalCharges)}</td><td class="n">${C.fmtMoney(a.totalPaid)}</td></tr></tfoot></table></div></div>`;
   }
 
@@ -483,6 +484,7 @@
       var a = C.clientAccount(App.db, c.id);
       a.chargeLines.forEach(function (l) { if (l.kind === "monthly" && l.month < mk && o[l.month] === undefined) o[l.month] = l.amount; });
       Object.keys(o).forEach(function (k) { if (k >= mk) delete o[k]; });
+      o[mk] = amt;   // this month is now set (a running month is billed only once set)
       save(o, { monthlyFee: amt });
     });
   };
