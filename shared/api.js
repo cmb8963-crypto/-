@@ -178,6 +178,8 @@ var DemoBackend = (function () {
       case "syncCalendar": return ok({ added: 0, updated: 0, cancelled: 0, unmatched: 0, demo: true });
       case "uploadFile":
         return ok({ file: { id: "demo_file", url: "#demo-file", name: req.file && req.file.name } });
+      case "sentEmail":
+        return d.email_bodies && d.email_bodies[req.id] ? ok({ html: d.email_bodies[req.id] }) : { ok: false, error: "not_found" };
       case "previewEmail": case "sendEmail":
         var c = C.byId(d.clients, req.clientId);
         var ctx = { st: C.settingsOf(d), client: c, account: C.clientAccount(d, req.clientId, new Date()),
@@ -186,7 +188,9 @@ var DemoBackend = (function () {
         if (req.template === "summary") ctx.summary = d.summaries.filter(function (s) { return s.sessionId === req.sessionId; })[0] || {};
         var r = EmailTemplates.render(req.template, ctx);
         if (a === "sendEmail") {
-          d.email_log.push({ id: C.uid("em"), clientId: req.clientId, template: req.template, to: c.email, subject: r.subject, date: C.ymdhm(new Date()), note: req.intro || req.note || "" });
+          var emId = C.uid("em");
+          d.email_bodies = d.email_bodies || {}; d.email_bodies[emId] = r.html;
+          d.email_log.push({ id: emId, hasBody: "true", clientId: req.clientId, template: req.template, to: c.email, subject: r.subject, date: C.ymdhm(new Date()), note: req.intro || req.note || "" });
           if (req.template === "summary") d.summaries.forEach(function (s) { if (s.sessionId === req.sessionId) { s.sentAt = C.ymdhm(new Date()); s.shared = "true"; } });
           save(d); return ok({ to: c.email, demo: true });
         }

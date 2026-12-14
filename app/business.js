@@ -761,7 +761,7 @@
       ${msgs.length ? h`<div class="alist">${msgs.map(messageItem)}</div>` : h`<div class="empty">אין הודעות</div>`}</div>
       <div class="card"><div class="card-title"><h3>מיילים שנשלחו</h3></div>
       ${log.length ? h`<div class="table-wrap"><table class="t"><tbody>${log.map(function (l) {
-        return h`<tr><td class="nowrap">${C.fmtDate(l.date)} ${C.fmtTime(l.date)}</td><td>${EmailTemplates.TYPES[l.template] || l.template}</td></tr>`;
+        return h`<tr><td class="nowrap">${C.fmtDate(l.date)} ${C.fmtTime(l.date)}</td><td>${EmailTemplates.TYPES[l.template] || l.template}</td><td class="n">${viewBtn(l)}</td></tr>`;
       })}</tbody></table></div>` : h`<div class="empty">עוד לא נשלחו מיילים</div>`}</div></div>`;
   }
   function messageItem(m) {
@@ -1195,8 +1195,8 @@
 
     <div class="card section"><div class="card-title"><h3>מיילים שנשלחו</h3>
       <div class="chips">${filters.map(function (x) { return h`<button class="chip ${f === x[0] ? "active" : ""}" data-act="emailFilter" data-f="${x[0]}">${x[1]}</button>`; })}</div></div>
-      ${shown.length ? h`<div class="table-wrap"><table class="t"><thead><tr><th>תאריך</th><th>לקוח</th><th>סוג</th><th>נוסח שנערך</th></tr></thead><tbody>${shown.slice(0, 200).map(function (l) {
-        return h`<tr><td>${UI.when(l.date)}</td><td><a href="#biz/client/${l.clientId}">${App.clientName(l.clientId)}</a></td><td>${EmailTemplates.TYPES[l.template] || l.template}</td><td class="small muted">${l.note || ""}</td></tr>`;
+      ${shown.length ? h`<div class="table-wrap"><table class="t"><thead><tr><th>תאריך</th><th>לקוח</th><th>סוג</th><th>נוסח שנערך</th><th></th></tr></thead><tbody>${shown.slice(0, 200).map(function (l) {
+        return h`<tr><td>${UI.when(l.date)}</td><td><a href="#biz/client/${l.clientId}">${App.clientName(l.clientId)}</a></td><td>${EmailTemplates.TYPES[l.template] || l.template}</td><td class="small muted">${l.note || ""}</td><td class="n">${viewBtn(l)}</td></tr>`;
       })}</tbody></table></div>` : h`<div class="empty">עוד לא נשלחו מיילים מהסוג הזה</div>`}
     </div>`;
   };
@@ -1293,6 +1293,20 @@
     return emailLog().filter(function (l) { return l.clientId === clientId && (l.template === "payment" || l.template === "account"); })[0] || null;
   }
   var NOTE_TEMPLATES = ["payment", "account"];
+  function viewBtn(l) {
+    return C.bool(l.hasBody) ? h`<button class="btn btn-ghost btn-xs" data-act="viewSent" data-id="${l.id}">👁 צפייה</button>`
+      : h`<span class="small muted" title="מיילים שנשלחו לפני שנוספה הצפייה - אפשר לראות אותם ב-Gmail, בתיקיית נשלחו">ב-Gmail</span>`;
+  }
+  Actions.viewSent = async function (t) {
+    var l = (App.db.email_log || []).filter(function (x) { return x.id === t.dataset.id; })[0] || {};
+    var r = await App.call("sentEmail", { id: t.dataset.id });
+    if (!r.ok) { UI.toast("לא נמצא עותק של המייל הזה", true); return; }
+    var m = UI.modal({ title: (EmailTemplates.TYPES[l.template] || "מייל") + " → " + App.clientName(l.clientId), wide: true,
+      body: h`<div class="small muted" style="margin-bottom:8px">נשלח ב-${UI.when(l.date)} אל <span class="ltr">${l.to || ""}</span> · נושא: <b>${l.subject || ""}</b></div>
+        <iframe class="email-frame" sandbox="" title="המייל שנשלח"></iframe>`,
+      foot: h`<button class="btn btn-outline" data-close>סגירה</button>` });
+    m.$("iframe").srcdoc = r.html;
+  };
 
   async function emailPreview(template, clientId, sessionId) {
     var c = App.client(clientId);

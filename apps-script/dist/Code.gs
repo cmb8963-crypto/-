@@ -1859,6 +1859,11 @@ var ADMIN_ACTIONS = {
     return { ok: true, file: f };
   },
 
+  sentEmail: function (req) {
+    var html = readEmailBody(req.id);
+    return html ? { ok: true, html: html } : { ok: false, error: "not_found" };
+  },
+
   previewEmail: function (req) {
     var r = buildEmail(req.template, req.clientId, req);
     return { ok: true, subject: r.subject, html: r.html, to: r.to };
@@ -2222,7 +2227,8 @@ function sendTemplate(template, clientId, opts) {
   var st = Core.settingsOf(loadDb());
   MailApp.sendEmail({ to: r.to, subject: opts.subject || r.subject, htmlBody: r.html, name: st.coachName || "",
     body: "לצפייה בהודעה יש לפתוח אותה בתצוגת HTML." });
-  upsertRows("email_log", [{ id: Core.uid("em"), clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.intro || opts.note || "").slice(0, 2000) }]);
+  var logId = Core.uid("em"), kept = saveEmailBody(logId, r.html);
+  upsertRows("email_log", [{ id: logId, clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.intro || opts.note || "").slice(0, 2000), hasBody: kept ? "true" : "" }]);
   if (template === "summary" && opts.sessionId) {
     var sm = readTable("summaries").filter(function (s) { return s.sessionId === opts.sessionId; })[0];
     if (sm) upsertRows("summaries", [{ id: sm.id, sentAt: Core.ymdhm(new Date()), shared: "true" }]);
@@ -2230,6 +2236,23 @@ function sendTemplate(template, clientId, opts) {
   audit("admin", "email " + template, clientId);
   return { ok: true, to: r.to };
 }
+// A copy of every sent e-mail, kept in its own sheet (appended, never loaded with the rest of the data).
+function saveEmailBody(id, html) {
+  try {
+    if (!html || html.length > 49000) return false;     // one sheet cell holds up to 50,000 characters
+    var s = sheetOf("email_bodies");
+    if (s.getLastColumn() < 2) s.getRange(1, 1, 1, 2).setValues([["id", "html"]]);
+    s.appendRow([id, html]);
+    return true;
+  } catch (e) { return false; }
+}
+function readEmailBody(id) {
+  var s = db().getSheetByName("email_bodies");
+  if (!s || !id) return "";
+  var cell = s.getRange("A:A").createTextFinder(String(id)).matchEntireCell(true).findNext();
+  return cell ? String(s.getRange(cell.getRow(), 2).getValue() || "").replace(/^'/, "") : "";
+}
+
 function notifyAdmin(subject, text) {
   try { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), "[מערכת] " + subject, text); } catch (e) {}
 }
