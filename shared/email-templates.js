@@ -41,6 +41,12 @@ var EmailTemplates = (function () {
     return '<h2 style="margin:26px 0 10px;font-family:' + FONT + ';font-size:17px;color:' + C.goldDeep +
       ';border-bottom:1px solid ' + C.border + ';padding-bottom:6px;">' + esc(text) + '</h2>';
   }
+  // free text the coach adds before sending (plain text, line breaks kept)
+  function note(x) {
+    var t = String((x && x.note) || "").trim();
+    if (!t) return "";
+    return para(t.split(/\r?\n/).map(esc).join("<br>"));
+  }
   function para(html) {
     return '<p style="margin:0 0 12px;font-family:' + FONT + ';font-size:15.5px;line-height:1.75;color:' + C.ink + ';">' + html + '</p>';
   }
@@ -204,6 +210,7 @@ var EmailTemplates = (function () {
     }
 
     var body = para("שלום " + esc(firstName(c)) + ",") +
+      note(x) +
       para("להלן סיכום מצב החשבון שלך נכון להיום:") +
       summary +
       (bought.length ? heading("מה כולל החשבון") + table(["פירוט", "סכום"], bought, ["סה\"כ", money(a.totalCharges)]) : "") +
@@ -244,6 +251,7 @@ var EmailTemplates = (function () {
       : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink) : "";
     var body = para("שלום " + esc(firstName(c)) + ",") +
       para("תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.") +
+      note(x) +
       // one clear box: the amount and the request, together
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 6px;"><tr><td align="center" style="padding:22px 14px 20px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
         '<div style="font-size:13px;color:' + C.muted + ';">יתרה לתשלום</div>' +

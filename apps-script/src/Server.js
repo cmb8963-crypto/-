@@ -884,7 +884,7 @@ function buildEmail(template, clientId, opts) {
   if (!c) throw new Error("לקוח לא נמצא");
   var acc = Core.clientAccount(d, clientId, new Date());
   var base = portalBase();
-  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity };
+  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity, note: String(opts.note || "").slice(0, 2000) };
   if (template === "welcome" || template === "password") {
     var hours = opts.ttlHours || SETUP_TTL_H;
     ctx.setupUrl = base + "?setup=" + encodeURIComponent(sign({ r: "setup", c: c.id, v: String(c._passVer || "0"), exp: Date.now() + hours * 3600e3 }));
@@ -906,7 +906,7 @@ function sendTemplate(template, clientId, opts) {
   var st = Core.settingsOf(loadDb());
   MailApp.sendEmail({ to: r.to, subject: opts.subject || r.subject, htmlBody: r.html, name: st.coachName || "",
     body: "לצפייה בהודעה יש לפתוח אותה בתצוגת HTML." });
-  upsertRows("email_log", [{ id: Core.uid("em"), clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()) }]);
+  upsertRows("email_log", [{ id: Core.uid("em"), clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.note || "").slice(0, 2000) }]);
   if (template === "summary" && opts.sessionId) {
     var sm = readTable("summaries").filter(function (s) { return s.sessionId === opts.sessionId; })[0];
     if (sm) upsertRows("summaries", [{ id: sm.id, sentAt: Core.ymdhm(new Date()), shared: "true" }]);
@@ -916,6 +916,59 @@ function sendTemplate(template, clientId, opts) {
 }
 function notifyAdmin(subject, text) {
   try { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), "[מערכת] " + subject, text); } catch (e) {}
+}
+function notifyAdminHtml(subject, html) {
+  try {
+    MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: "[מערכת] " + subject, name: "מערכת הניהול",
+      htmlBody: '<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.7;color:#2b2520;">' + html + '</div>',
+      body: "לצפייה בהודעה יש לפתוח אותה בתצוגת HTML." });
+  } catch (e) {}
+}
+
+/**
+ * Monthly admin e-mails (sent by dailyJob):
+ *  - last day of the month: the monthly-retainer clients, so the amount for the month can be checked / updated;
+ *  - the 4th of the month: the clients who owe money, to send them a payment reminder.
+ */
+function monthlyAdminMails(d, st, now, accs) {
+  var app = String(st.siteUrl || "").replace(/\/$/, "") + "/app/";
+  var esc = Core.escapeHtml, link = function (href, text) { return '<a href="' + esc(href) + '" style="color:#9a7432;font-weight:bold;">' + esc(text) + '</a>'; };
+  var cell = 'style="padding:6px 10px;border-bottom:1px solid #eee5d6;"';
+  var tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (tomorrow.getDate() === 1) {
+    var mk = Core.thisMonth(now);
+    var monthly = accs.filter(function (a) { return a.model === "monthly" && a.client.status !== "inactive"; });
+    if (monthly.length) {
+      var rows = monthly.map(function (a) {
+        var line = a.chargeLines.filter(function (l) { return l.kind === "monthly" && l.month === mk; })[0];
+        return "<tr><td " + cell + ">" + link(app + "#biz/client/" + a.client.id + "/finance", a.client.name) + "</td><td " + cell + ">" +
+          (line ? Core.fmtMoney(line.amount) : "—") + "</td></tr>";
+      }).join("");
+      notifyAdminHtml("סוף חודש " + Core.monthLabel(mk) + " - לקוחות בליווי חודשי",
+        "<p>היום החודש מסתיים. אלה הלקוחות בליווי חודשי והסכום שרשום להם כרגע ל" + esc(Core.monthLabel(mk)) + ":</p>" +
+        '<table style="border-collapse:collapse;margin:8px 0 14px;">' + rows + "</table>" +
+        "<p>כדי לשנות סכום: לוחצים על שם הלקוח, ובלשונית הכספים לוחצים על ✎ ליד שורת החודש.</p>");
+    }
+  }
+  if (now.getDate() === 4) {
+    var log = readTable("email_log");
+    var debts = accs.filter(function (a) { return a.balance > 0.5 && a.client.status !== "inactive"; })
+      .sort(function (a, b) { return b.balance - a.balance; });
+    if (debts.length) {
+      var total = 0;
+      var rows2 = debts.map(function (a) {
+        total += a.balance;
+        var last = log.filter(function (l) { return l.clientId === a.client.id && (l.template === "payment" || l.template === "account"); })
+          .sort(function (p, q) { return String(q.date).localeCompare(String(p.date)); })[0];
+        return "<tr><td " + cell + ">" + link(app + "#biz/client/" + a.client.id, a.client.name) + "</td><td " + cell + "><b>" + Core.fmtMoney(a.balance) + "</b></td><td " + cell + ' style="color:#8a7d6b;">' +
+          (last ? "נשלח לאחרונה " + Core.fmtDate(last.date) : "עוד לא נשלחה תזכורת") + "</td></tr>";
+      }).join("");
+      notifyAdminHtml("תזכורת חודשית - לקוחות עם יתרת חוב",
+        "<p>הגיע הזמן לשלוח תזכורות לתשלום. אלה הלקוחות עם יתרה פתוחה (סה\"כ " + Core.fmtMoney(total) + "):</p>" +
+        '<table style="border-collapse:collapse;margin:8px 0 14px;">' + rows2 + "</table>" +
+        "<p>" + link(app + "#biz/emails", "למסך שליחת התזכורות") + " - שם רואים גם למי כבר נשלח.</p>");
+    }
+  }
 }
 
 // ======================================================================= daily job
@@ -930,8 +983,7 @@ function dailyJob() {
   var awaiting = 0;
   accs.forEach(function (a) { awaiting += a.awaiting.length; });
   if (awaiting) digest.push("• " + awaiting + " פגישות ממתינות לאישור סטטוס");
-  var renew = accs.filter(function (a) { return a.renewalAlert; });
-  if (renew.length) digest.push("• חידוש סל: " + renew.map(function (a) { return a.client.name; }).join(", "));
+  try { monthlyAdminMails(d, st, now, accs); } catch (e) { audit("system", "monthly_mail_error", String(e.message || e)); }
   // Automatic "let's book the next session" reminders (off by default).
   if (Core.bool(st.autoReminders)) {
     var days = Core.num(st.reminderAfterDays) || 10;

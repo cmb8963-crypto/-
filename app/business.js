@@ -24,7 +24,7 @@
     var awaiting = [];
     list.forEach(function (a) { a.awaiting.forEach(function (s) { awaiting.push(s); }); });
     awaiting.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
-    var renew = list.filter(function (a) { return a.renewalAlert; });
+    var renew = [];
     var debts = list.filter(function (a) { return a.balance > 0.5 && a.client.status !== "inactive"; }).sort(function (a, b) { return b.balance - a.balance; });
     var pendingB = (db.bookings || []).filter(function (b) { return b.status === "pending"; });
     var unread = (db.messages || []).filter(function (m) { return C.bool(m.fromClient) && !C.bool(m.read); });
@@ -73,8 +73,6 @@
         <div class="alist">
           ${awaiting.slice(0, 12).map(function (s) { return awaitingItem(s); })}
           ${awaiting.length > 12 ? h`<a href="#biz/sessions" class="small">ועוד ${awaiting.length - 12} פגישות ממתינות לאישור ←</a>` : ""}
-          ${renew.map(function (a) { return h`<div class="aitem warn"><span>🔔</span><span class="who">${a.client.name}</span><span class="when">נותרו ${r2(a.unitsRemaining)} ${unitLabel(a.currentPackage && a.currentPackage.unitType)} בסל - זמן לחידוש</span>
-            <span class="acts"><button class="btn btn-outline btn-xs" data-act="newPackage" data-client="${a.client.id}">+ סל חדש</button><button class="btn btn-ghost btn-xs" data-act="finishClient" data-client="${a.client.id}">סיים את התהליך</button><a class="btn btn-ghost btn-xs" href="#biz/client/${a.client.id}">לכרטיס</a></span></div>`; })}
           ${pendingB.length ? h`<div class="aitem"><span>📅</span><span class="who">${pendingB.length} בקשות לפגישה ממתינות</span><span class="acts"><a class="btn btn-outline btn-xs" href="#biz/inbox">לטיפול</a></span></div>` : ""}
           ${unread.length ? h`<div class="aitem"><span>✉️</span><span class="who">${unread.length} הודעות חדשות מלקוחות</span><span class="acts"><a class="btn btn-outline btn-xs" href="#biz/inbox">לקריאה</a></span></div>` : ""}
           ${unassigned.length ? h`<div class="aitem"><span>❓</span><span class="who">${unassigned.length} אירועי יומן לא שויכו ללקוח</span><span class="acts"><a class="btn btn-outline btn-xs" href="#biz/sessions">לשיוך</a></span></div>` : ""}
@@ -84,9 +82,10 @@
         ${upcoming.length ? h`<div class="alist">${upcoming.map(function (s) {
           return h`<div class="aitem"><span class="who"><a href="#biz/client/${s.clientId}">${App.clientName(s.clientId)}</a></span><span class="when">${UI.when(s.date)} · ${s.location || ""}</span></div>`;
         })}</div>` : h`<div class="empty">אין פגישות מתוכננות לשבוע הקרוב</div>`}
-        <div class="card-title" style="margin-top:18px"><h3>יתרות חוב פתוחות</h3><a class="small" href="#biz/clients" data-act="clientFilter" data-f="debt">לכולם ←</a></div>
+        <div class="card-title" style="margin-top:18px"><h3>יתרות חוב פתוחות</h3><a class="small" href="#biz/emails">לשליחת תזכורות ←</a></div>
         ${debts.length ? h`<div class="table-wrap"><table class="t"><tbody>${debts.slice(0, 6).map(function (a) {
-          return h`<tr class="click" data-href="#biz/client/${a.client.id}/finance"><td>${a.client.name}</td><td class="n">${UI.money(a.balance, true)}</td></tr>`;
+          var sent = lastSent(a.client.id);
+          return h`<tr class="click" data-href="#biz/client/${a.client.id}/finance"><td>${a.client.name}${sent ? h` <span class="small muted">· נשלח ${C.fmtDate(sent.date)}</span>` : ""}</td><td class="n">${UI.money(a.balance, true)}</td></tr>`;
         })}</tbody><tfoot><tr><td>סה"כ חובות</td><td class="n">${C.fmtMoney(debts.reduce(function (s, a) { return s + a.balance; }, 0))}</td></tr></tfoot></table></div>` : h`<div class="empty">אין חובות פתוחים</div>`}
       </div>
     </div>
@@ -146,7 +145,7 @@
     rows.sort(sorters[ui.clientSort] || sorters.name);
     var tot = { units: 0, used: 0, charges: 0, paid: 0, bal: 0 };
     rows.forEach(function (a) { tot.units += a.consumedUnits; tot.charges += a.totalCharges; tot.paid += a.totalPaid; tot.bal += a.balance; });
-    var filters = [["active", "פעילים"], ["debt", "עם חוב"], ["renew", "לחידוש סל"], ["credit", "ביתרת זכות"], ["inactive", "לא פעילים"], ["all", "הכל"]];
+    var filters = [["active", "פעילים"], ["debt", "עם חוב"], ["credit", "ביתרת זכות"], ["inactive", "לא פעילים"], ["all", "הכל"]];
     return h`<div class="page-head"><div><h1>לקוחות</h1><div class="sub">${rows.length} לקוחות מוצגים</div></div>
       <div class="row"><button class="btn btn-outline btn-sm" data-act="exportClients">ייצוא ל-Excel</button><button class="btn btn-primary btn-sm" data-act="newClient">+ לקוח חדש</button></div></div>
     ${dupBanner()}
@@ -376,6 +375,10 @@
           <button class="btn btn-outline btn-sm" data-act="email" data-client="${id}" data-template="reminder">⏰ תזכורת</button>
           <button class="btn btn-outline btn-sm" data-act="email" data-client="${id}" data-template="welcome">🔑 הזמנה לאזור האישי</button>
         </div>
+        ${(function () {
+          var mine = emailLog().filter(function (l) { return l.clientId === id; }).slice(0, 4);
+          return mine.length ? h`<div class="small muted" style="margin-top:8px">מיילים אחרונים: ${mine.map(function (l, i) { return h`${i ? " · " : ""}${EmailTemplates.TYPES[l.template] || l.template} ${C.fmtDate(l.date)}`; })} · <a href="#biz/emails">לכל המיילים</a></div>` : "";
+        })()}
       </div>
       <div class="grid grid-4" style="margin-top:16px">
         <div class="tile ${a.renewalAlert ? "warn" : ""}"><div class="lbl">${pkg ? "נותרו בסל (" + pkg.name + ")" : "הסדר"}</div>
@@ -1166,6 +1169,37 @@
   Actions.editExpense = function (t) { expenseForm(C.byId(App.db.expenses, t.dataset.id)); };
 
   // ================================================================ inbox
+  // ================================================================ e-mails & reminders
+  Pages["biz/emails"] = function () {
+    var accs = App.accounts();
+    var log = emailLog();
+    var mk = C.thisMonth(new Date());
+    var debts = Object.keys(accs).map(function (id) { return accs[id]; })
+      .filter(function (a) { return a.balance > 0.5 && a.client.status !== "inactive"; })
+      .sort(function (a, b) { return b.balance - a.balance; });
+    var f = ui.emailFilter || "money";
+    var shown = log.filter(function (l) { return f === "all" || (f === "money" ? (l.template === "payment" || l.template === "account") : l.template === f); });
+    var filters = [["money", "תזכורות ומצב חשבון"], ["payment", "תזכורת לתשלום"], ["account", "מצב חשבון"], ["all", "הכל"]];
+    return h`<div class="page-head"><div><h1>מיילים ותזכורות</h1><div class="sub">למי יש חוב, ולמי כבר נשלח מייל</div></div></div>
+
+    <div class="card section"><div class="card-title"><h3>לקוחות עם יתרת חוב</h3><span class="sub">${debts.length} לקוחות · ${C.fmtMoney(debts.reduce(function (s, a) { return s + a.balance; }, 0))}</span></div>
+      ${debts.length ? h`<div class="table-wrap"><table class="t"><thead><tr><th>לקוח</th><th class="n">יתרה</th><th>נשלח לאחרונה</th><th></th></tr></thead><tbody>${debts.map(function (a) {
+        var s = lastSent(a.client.id), thisMonth = s && C.monthKey(s.date) === mk;
+        return h`<tr><td><a href="#biz/client/${a.client.id}/finance">${a.client.name}</a></td><td class="n">${UI.money(a.balance, true)}</td>
+          <td>${s ? h`<span class="badge ${thisMonth ? "good" : ""}">${thisMonth ? "✓ " : ""}${EmailTemplates.TYPES[s.template]} · ${C.fmtDate(s.date)}</span>` : h`<span class="small muted">עוד לא נשלח</span>`}</td>
+          <td class="n"><button class="btn btn-outline btn-xs" data-act="email" data-client="${a.client.id}" data-template="payment">💰 תזכורת לתשלום</button></td></tr>`;
+      })}</tbody></table></div>` : h`<div class="empty">אין חובות פתוחים ✓</div>`}
+    </div>
+
+    <div class="card section"><div class="card-title"><h3>מיילים שנשלחו</h3>
+      <div class="chips">${filters.map(function (x) { return h`<button class="chip ${f === x[0] ? "active" : ""}" data-act="emailFilter" data-f="${x[0]}">${x[1]}</button>`; })}</div></div>
+      ${shown.length ? h`<div class="table-wrap"><table class="t"><thead><tr><th>תאריך</th><th>לקוח</th><th>סוג</th><th>מילים אישיות</th></tr></thead><tbody>${shown.slice(0, 200).map(function (l) {
+        return h`<tr><td>${UI.when(l.date)}</td><td><a href="#biz/client/${l.clientId}">${App.clientName(l.clientId)}</a></td><td>${EmailTemplates.TYPES[l.template] || l.template}</td><td class="small muted">${l.note || ""}</td></tr>`;
+      })}</tbody></table></div>` : h`<div class="empty">עוד לא נשלחו מיילים מהסוג הזה</div>`}
+    </div>`;
+  };
+  Actions.emailFilter = function (t) { ui.emailFilter = t.dataset.f; App.render(); };
+
   Pages["biz/inbox"] = function () {
     var db = App.db;
     var pending = (db.bookings || []).filter(function (b) { return b.status === "pending"; }).sort(function (a, b) { return String(a.start).localeCompare(String(b.start)); });
@@ -1248,22 +1282,46 @@
   Actions.summary = function (t) { summaryForm(t.dataset.session); };
 
   // ================================================================ e-mails
+  // newest first
+  function emailLog() {
+    return (App.db.email_log || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+  }
+  // last payment reminder / account statement sent to a client
+  function lastSent(clientId) {
+    return emailLog().filter(function (l) { return l.clientId === clientId && (l.template === "payment" || l.template === "account"); })[0] || null;
+  }
+  var NOTE_TEMPLATES = ["payment", "account"];
+
   async function emailPreview(template, clientId, sessionId) {
     var c = App.client(clientId);
     if (!c.email) { UI.toast("ללקוח אין כתובת מייל - יש להוסיף בפרטי הלקוח", true); return; }
+    var withNote = NOTE_TEMPLATES.indexOf(template) !== -1;
+    var prev = lastSent(clientId);
     var r = await App.call("previewEmail", { template: template, clientId: clientId, sessionId: sessionId });
     if (!r.ok) { UI.toast("לא ניתן להכין את המייל" + (r.message ? ": " + r.message : ""), true); return; }
     var m = UI.modal({
       title: EmailTemplates.TYPES[template] + " → " + c.name, wide: true,
       body: h`<div class="small muted" style="margin-bottom:8px">אל: <span class="ltr">${r.to}</span> · נושא: <b>${r.subject}</b></div>
+        ${withNote && prev ? h`<div class="badge warn" style="margin-bottom:8px">כבר נשלח ללקוח הזה: ${EmailTemplates.TYPES[prev.template]} ב-${C.fmtDate(prev.date)}</div>` : ""}
+        ${withNote ? h`<label class="field" style="margin-bottom:10px"><span>מילים אישיות (לא חובה) - יופיעו בתחילת המייל</span><textarea id="emNote" rows="3" placeholder="למשל: ראיתי שהחודש היה עמוס, אין לחץ..."></textarea></label>` : ""}
         <iframe class="email-frame" sandbox="" title="תצוגה מקדימה"></iframe>
         ${template === "welcome" ? h`<p class="small muted" style="margin-top:8px">הקישור לבחירת סיסמה במייל האמיתי אישי, חתום ותקף לשבוע.</p>` : ""}`,
       foot: h`<button class="btn btn-primary" data-send>שליחה</button><button class="btn btn-outline" data-close>ביטול</button>`
     });
     m.$("iframe").srcdoc = r.html;
+    var noteEl = m.$("#emNote"), timer = null, seq = 0;
+    function noteVal() { return noteEl ? noteEl.value.trim() : ""; }
+    if (noteEl) noteEl.addEventListener("input", function () {
+      clearTimeout(timer);
+      timer = setTimeout(async function () {
+        var my = ++seq;
+        var p = await App.call("previewEmail", { template: template, clientId: clientId, sessionId: sessionId, note: noteVal() });
+        if (my === seq && p.ok) m.$("iframe").srcdoc = p.html;
+      }, 700);
+    });
     m.$("[data-send]").addEventListener("click", async function () {
       this.disabled = true;
-      var res = await App.call("sendEmail", { template: template, clientId: clientId, sessionId: sessionId });
+      var res = await App.call("sendEmail", { template: template, clientId: clientId, sessionId: sessionId, note: noteVal() });
       if (!res.ok) { this.disabled = false; UI.toast(res.error === "no_email" ? "אין כתובת מייל" : "השליחה נכשלה" + (res.message ? ": " + res.message : ""), true); return; }
       m.close();
       UI.toast(res.demo ? "במצב הדגמה המייל לא נשלח באמת" : "המייל נשלח ל-" + res.to);
