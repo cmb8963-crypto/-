@@ -1033,6 +1033,11 @@ var EmailTemplates = (function () {
     var t = String((x && x.intro) || (x && x.st && x.st[key]) || Core.DEFAULT_SETTINGS[key] || "").trim();
     return para(t.split(/\r?\n/).map(esc).join("<br>")).replace("<p ", '<p data-edit="intro" ');
   }
+  // the greeting line, editable in place: this e-mail's text, else the one saved for the client, else "שלום <first name>,"
+  function greeting(x) {
+    var t = String((x && x.greeting) || (x && x.client && x.client.greeting) || ("שלום " + firstName(x && x.client) + ",")).trim();
+    return para(t.split(/\r?\n/).map(esc).join("<br>")).replace("<p ", '<p data-edit="greeting" ');
+  }
   function para(html) {
     return '<p style="margin:0 0 12px;font-family:' + FONT + ';font-size:15.5px;line-height:1.75;color:' + C.ink + ';">' + html + '</p>';
   }
@@ -1195,7 +1200,7 @@ var EmailTemplates = (function () {
         progress(pkg.used, pkg.units);
     }
 
-    var body = para("שלום " + esc(firstName(c)) + ",") +
+    var body = greeting(x) +
       note(x) +
       intro(x, "accountIntro") +
       summary +
@@ -1235,7 +1240,7 @@ var EmailTemplates = (function () {
     var site = x.st.siteUrl ? '<a href="' + esc(x.st.siteUrl) + '" style="color:' + C.goldDeep + ';font-weight:700;text-decoration:none;">' + esc(String(x.st.siteUrl).replace(/^https?:\/\//, "")) + '</a>' : "";
     var next = a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
       : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink) : "";
-    var body = para("שלום " + esc(firstName(c)) + ",") +
+    var body = greeting(x) +
       intro(x, "paymentIntro") +
       note(x) +
       // one clear box: the amount and the request, together
@@ -2195,7 +2200,7 @@ function buildEmail(template, clientId, opts) {
   if (!c) throw new Error("לקוח לא נמצא");
   var acc = Core.clientAccount(d, clientId, new Date());
   var base = portalBase();
-  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity, note: String(opts.note || "").slice(0, 2000), intro: String(opts.intro || "").slice(0, 2000) };
+  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity, note: String(opts.note || "").slice(0, 2000), intro: String(opts.intro || "").slice(0, 2000), greeting: String(opts.greeting || "").slice(0, 300) };
   if (template === "welcome" || template === "password") {
     var hours = opts.ttlHours || SETUP_TTL_H;
     ctx.setupUrl = base + "?setup=" + encodeURIComponent(sign({ r: "setup", c: c.id, v: String(c._passVer || "0"), exp: Date.now() + hours * 3600e3 }));
