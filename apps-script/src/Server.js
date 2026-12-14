@@ -884,7 +884,7 @@ function buildEmail(template, clientId, opts) {
   if (!c) throw new Error("לקוח לא נמצא");
   var acc = Core.clientAccount(d, clientId, new Date());
   var base = portalBase();
-  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity, note: String(opts.note || "").slice(0, 2000), intro: String(opts.intro || "").slice(0, 2000) };
+  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity, note: String(opts.note || "").slice(0, 2000), intro: String(opts.intro || "").slice(0, 2000), greeting: String(opts.greeting || "").slice(0, 300) };
   if (template === "welcome" || template === "password") {
     var hours = opts.ttlHours || SETUP_TTL_H;
     ctx.setupUrl = base + "?setup=" + encodeURIComponent(sign({ r: "setup", c: c.id, v: String(c._passVer || "0"), exp: Date.now() + hours * 3600e3 }));

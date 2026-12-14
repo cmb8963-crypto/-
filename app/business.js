@@ -1305,29 +1305,37 @@
       title: EmailTemplates.TYPES[template] + " → " + c.name, wide: true,
       body: h`<div class="small muted" style="margin-bottom:8px">אל: <span class="ltr">${r.to}</span> · נושא: <b>${r.subject}</b></div>
         ${withNote && prev ? h`<div class="badge warn" style="margin-bottom:8px">כבר נשלח ללקוח הזה: ${EmailTemplates.TYPES[prev.template]} ב-${C.fmtDate(prev.date)}</div>` : ""}
-        ${withNote ? h`<div class="small" style="margin-bottom:8px">✏️ אפשר ללחוץ על המשפט המסומן במסגרת בתוך המייל ולשנות אותו.</div>` : ""}
+        ${withNote ? h`<div class="small" style="margin-bottom:8px">✏️ אפשר ללחוץ על השורות המסומנות במסגרת בתוך המייל (הפנייה והמשפט הפותח) ולשנות אותן.</div>` : ""}
         <iframe class="email-frame" sandbox="${withNote ? "allow-same-origin" : ""}" title="תצוגה מקדימה"></iframe>
-        ${withNote ? h`<label class="check" style="margin-top:10px"><input type="checkbox" id="emSaveIntro"> לשמור את הנוסח הזה לכל הלקוחות (גם במיילים הבאים)</label>` : ""}
+        ${withNote ? h`<label class="check" style="margin-top:10px;display:flex"><input type="checkbox" id="emSaveGreet" checked> לזכור את הפנייה (השם) ללקוח הזה גם במיילים הבאים</label>
+          <label class="check" style="margin-top:6px;display:flex"><input type="checkbox" id="emSaveIntro"> לשמור את המשפט הפותח לכל הלקוחות (גם במיילים הבאים)</label>` : ""}
         ${template === "welcome" ? h`<p class="small muted" style="margin-top:8px">הקישור לבחירת סיסמה במייל האמיתי אישי, חתום ותקף לשבוע.</p>` : ""}`,
       foot: h`<button class="btn btn-primary" data-send>שליחה</button><button class="btn btn-outline" data-close>ביטול</button>`
     });
     var frame = m.$("iframe"), introKey = template === "payment" ? "paymentIntro" : "accountIntro";
     var savedIntro = String(App.settings()[introKey] || "").trim();
     // the opening paragraph is edited in place inside the preview (no scripts run in the frame)
-    function introEl() { try { return frame.contentDocument && frame.contentDocument.querySelector("[data-edit]"); } catch (e) { return null; } }
+    function editEl(k) { try { return frame.contentDocument && frame.contentDocument.querySelector('[data-edit="' + k + '"]'); } catch (e) { return null; } }
     if (withNote) frame.addEventListener("load", function () {
-      var el = introEl(); if (!el) return;
-      el.contentEditable = "true";
-      el.setAttribute("title", "לחיצה לעריכה");
-      el.style.outline = "2px dashed #c9a96e"; el.style.outlineOffset = "4px"; el.style.borderRadius = "6px"; el.style.cursor = "text";
+      ["greeting", "intro"].forEach(function (k) {
+        var el = editEl(k); if (!el) return;
+        el.contentEditable = "true";
+        el.setAttribute("title", "לחיצה לעריכה");
+        el.style.outline = "2px dashed #c9a96e"; el.style.outlineOffset = "4px"; el.style.borderRadius = "6px"; el.style.cursor = "text";
+      });
     });
     frame.srcdoc = r.html;
-    function introVal() { var el = introEl(); return el ? el.innerText.replace(/\n{3,}/g, "\n\n").trim() : ""; }
+    function editVal(k) { var el = editEl(k); return el ? el.innerText.replace(/\n{3,}/g, "\n\n").trim() : ""; }
+    function introVal() { return editVal("intro"); }
+    var greetShown = null;
+    frame.addEventListener("load", function () { if (greetShown === null) greetShown = editVal("greeting"); });
     m.$("[data-send]").addEventListener("click", async function () {
       this.disabled = true;
       var txt = withNote ? introVal() : "", edited = txt && txt !== savedIntro;
       if (edited && m.$("#emSaveIntro").checked) App.setSetting(introKey, txt);
-      var res = await App.call("sendEmail", { template: template, clientId: clientId, sessionId: sessionId, intro: edited ? txt : "" });
+      var greet = withNote ? editVal("greeting") : "", greetEdited = greet && greet !== greetShown;
+      if (greetEdited && m.$("#emSaveGreet").checked) App.save("clients", [{ id: clientId, greeting: greet }], { toast: false });
+      var res = await App.call("sendEmail", { template: template, clientId: clientId, sessionId: sessionId, intro: edited ? txt : "", greeting: greetEdited ? greet : "" });
       if (!res.ok) { this.disabled = false; UI.toast(res.error === "no_email" ? "אין כתובת מייל" : "השליחה נכשלה" + (res.message ? ": " + res.message : ""), true); return; }
       m.close();
       UI.toast(res.demo ? "במצב הדגמה המייל לא נשלח באמת" : "המייל נשלח ל-" + res.to);
