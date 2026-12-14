@@ -140,6 +140,8 @@ var Core = (function () {
     autoReminders: false,
     shareRecordingsWithClient: true,
     familyIncludeBusiness: true,   // business net profit flows into the family budget
+    paymentIntro: "תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.",   // opening text of the payment reminder (editable)
+    accountIntro: "להלן סיכום מצב החשבון שלך נכון להיום:",                               // opening text of the account statement (editable)
     portalInEmails: false,         // e-mails link to the client's personal area (off until it is opened to clients)
     packagePresets: "",            // price list: [{name, units, unitType, price}] (empty = defaults)
     sessionPrices: ""              // price list: single-session prices, e.g. [350, 300]

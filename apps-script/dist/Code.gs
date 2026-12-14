@@ -144,6 +144,8 @@ var Core = (function () {
     autoReminders: false,
     shareRecordingsWithClient: true,
     familyIncludeBusiness: true,   // business net profit flows into the family budget
+    paymentIntro: "תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.",   // opening text of the payment reminder (editable)
+    accountIntro: "להלן סיכום מצב החשבון שלך נכון להיום:",                               // opening text of the account statement (editable)
     portalInEmails: false,         // e-mails link to the client's personal area (off until it is opened to clients)
     packagePresets: "",            // price list: [{name, units, unitType, price}] (empty = defaults)
     sessionPrices: ""              // price list: single-session prices, e.g. [350, 300]
@@ -1026,6 +1028,11 @@ var EmailTemplates = (function () {
     if (!t) return "";
     return para(t.split(/\r?\n/).map(esc).join("<br>"));
   }
+  // the opening paragraph the coach can edit in place in the preview (x.intro overrides the saved text)
+  function intro(x, key) {
+    var t = String((x && x.intro) || (x && x.st && x.st[key]) || Core.DEFAULT_SETTINGS[key] || "").trim();
+    return para(t.split(/\r?\n/).map(esc).join("<br>")).replace("<p ", '<p data-edit="intro" ');
+  }
   function para(html) {
     return '<p style="margin:0 0 12px;font-family:' + FONT + ';font-size:15.5px;line-height:1.75;color:' + C.ink + ';">' + html + '</p>';
   }
@@ -1190,7 +1197,7 @@ var EmailTemplates = (function () {
 
     var body = para("שלום " + esc(firstName(c)) + ",") +
       note(x) +
-      para("להלן סיכום מצב החשבון שלך נכון להיום:") +
+      intro(x, "accountIntro") +
       summary +
       (bought.length ? heading("מה כולל החשבון") + table(["פירוט", "סכום"], bought, ["סה\"כ", money(a.totalCharges)]) : "") +
       heading("תשלומים שהתקבלו") +
@@ -1229,7 +1236,7 @@ var EmailTemplates = (function () {
     var next = a.nextSession ? para("הפגישה הבאה שלנו: <strong>" + esc(when(a.nextSession.date)) + "</strong>")
       : x.st.bookingLink || x.bookingUrl ? button("לקביעת פגישה נוספת", x.bookingUrl || x.st.bookingLink) : "";
     var body = para("שלום " + esc(firstName(c)) + ",") +
-      para("תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.") +
+      intro(x, "paymentIntro") +
       note(x) +
       // one clear box: the amount and the request, together
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 6px;"><tr><td align="center" style="padding:22px 14px 20px;background:' + C.cream + ';border:1px solid ' + C.border + ';border-radius:14px;font-family:' + FONT + ';">' +
@@ -2188,7 +2195,7 @@ function buildEmail(template, clientId, opts) {
   if (!c) throw new Error("לקוח לא נמצא");
   var acc = Core.clientAccount(d, clientId, new Date());
   var base = portalBase();
-  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity, note: String(opts.note || "").slice(0, 2000) };
+  var ctx = { st: st, client: c, account: acc, portalUrl: base, bookingUrl: base + "#book", validity: opts.validity, note: String(opts.note || "").slice(0, 2000), intro: String(opts.intro || "").slice(0, 2000) };
   if (template === "welcome" || template === "password") {
     var hours = opts.ttlHours || SETUP_TTL_H;
     ctx.setupUrl = base + "?setup=" + encodeURIComponent(sign({ r: "setup", c: c.id, v: String(c._passVer || "0"), exp: Date.now() + hours * 3600e3 }));
@@ -2210,7 +2217,7 @@ function sendTemplate(template, clientId, opts) {
   var st = Core.settingsOf(loadDb());
   MailApp.sendEmail({ to: r.to, subject: opts.subject || r.subject, htmlBody: r.html, name: st.coachName || "",
     body: "לצפייה בהודעה יש לפתוח אותה בתצוגת HTML." });
-  upsertRows("email_log", [{ id: Core.uid("em"), clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.note || "").slice(0, 2000) }]);
+  upsertRows("email_log", [{ id: Core.uid("em"), clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.intro || opts.note || "").slice(0, 2000) }]);
   if (template === "summary" && opts.sessionId) {
     var sm = readTable("summaries").filter(function (s) { return s.sessionId === opts.sessionId; })[0];
     if (sm) upsertRows("summaries", [{ id: sm.id, sentAt: Core.ymdhm(new Date()), shared: "true" }]);

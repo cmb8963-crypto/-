@@ -181,12 +181,12 @@ var DemoBackend = (function () {
       case "previewEmail": case "sendEmail":
         var c = C.byId(d.clients, req.clientId);
         var ctx = { st: C.settingsOf(d), client: c, account: C.clientAccount(d, req.clientId, new Date()),
-          portalUrl: location.origin + "/portal/?demo=1", bookingUrl: location.origin + "/portal/?demo=1#book", setupUrl: location.origin + "/portal/?demo=1", validity: req.validity, note: req.note };
+          portalUrl: location.origin + "/portal/?demo=1", bookingUrl: location.origin + "/portal/?demo=1#book", setupUrl: location.origin + "/portal/?demo=1", validity: req.validity, note: req.note, intro: req.intro };
         if (req.sessionId) ctx.session = C.byId(d.sessions, req.sessionId);
         if (req.template === "summary") ctx.summary = d.summaries.filter(function (s) { return s.sessionId === req.sessionId; })[0] || {};
         var r = EmailTemplates.render(req.template, ctx);
         if (a === "sendEmail") {
-          d.email_log.push({ id: C.uid("em"), clientId: req.clientId, template: req.template, to: c.email, subject: r.subject, date: C.ymdhm(new Date()), note: req.note || "" });
+          d.email_log.push({ id: C.uid("em"), clientId: req.clientId, template: req.template, to: c.email, subject: r.subject, date: C.ymdhm(new Date()), note: req.intro || req.note || "" });
           if (req.template === "summary") d.summaries.forEach(function (s) { if (s.sessionId === req.sessionId) { s.sentAt = C.ymdhm(new Date()); s.shared = "true"; } });
           save(d); return ok({ to: c.email, demo: true });
         }
