@@ -59,11 +59,10 @@
           <span>נותרו ליעד: <b>${k.sessionsLeft}</b></span><span>צפוי עד היום: <b>${k.expectedSessionsByNow}</b></span></div>
       </div>
       <div class="kpi ${k.incomePace}">
-        <div class="kpi-top"><div><div class="kpi-lbl">הכנסה נטו החודש (גבייה בפועל פחות הוצאות)</div>
-          <div class="kpi-big">${C.fmtMoney(k.incomeNet)}<small> / ${C.fmtMoney(k.incomeTarget)}</small></div></div>${UI.ring(Math.max(0, k.incomePct))}</div>
+        <div class="kpi-top"><div><div class="kpi-lbl">נגבה החודש</div>
+          <div class="kpi-big">${C.fmtMoney(k.incomeCollected)}<small> / ${C.fmtMoney(k.incomeTarget)}</small></div></div>${UI.ring(Math.max(0, k.incomePct))}</div>
         ${UI.bar(Math.max(0, k.incomePct), k.incomePace === "behind" ? "bad" : k.incomePace === "warn" ? "warn" : "good")}
         <div class="kpi-meta"><span class="pace ${k.incomePace}"><i></i>${paceTxt[k.incomePace]}</span>
-          <span>נגבה: <b>${C.fmtMoney(k.incomeCollected)}</b></span><span>הוצאות: <b>${C.fmtMoney(k.bm.expenseTotal)}</b></span>
           <span>חסר ליעד: <b>${C.fmtMoney(k.incomeLeft)}</b></span></div>
       </div>
     </div>
