@@ -532,7 +532,8 @@ var Core = (function () {
     var elapsed = now.getDate() / dim;
     var expectedSess = sessTarget * elapsed;
     var pctSess = sessTarget ? bm.heldCount / sessTarget : 0;
-    var pctInc = incTarget ? bm.net / incTarget : 0;
+    // the income goal counts what was collected this month (expenses are not deducted here)
+    var pctInc = incTarget ? bm.collected / incTarget : 0;
     function pace(actual, expected, target) {
       if (target && actual >= target) return "done";
       if (actual >= expected) return "good";
@@ -569,9 +570,9 @@ var Core = (function () {
       incomeTarget: incTarget,
       incomeNet: bm.net,
       incomeCollected: bm.collected,
-      incomeLeft: Math.max(0, incTarget - bm.net),
+      incomeLeft: Math.max(0, incTarget - bm.collected),
       incomePct: pctInc,
-      incomePace: pace(bm.net, incTarget * elapsed, incTarget),
+      incomePace: pace(bm.collected, incTarget * elapsed, incTarget),
       weekScheduled: weekScheduled,
       weekHeld: weekHeldW,
       weekCancelLate: weekCancelLateW,
