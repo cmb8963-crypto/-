@@ -569,6 +569,16 @@
       d.id = t.id; if (!t.id) d.source = "manual";
       m.close(); App.save("family_tx", [d]);
     });
+    // "➕ קטגוריה חדשה..." in this form: open the category form, then select the new category here
+    var catSel = m.$("[name=category]");
+    catSel.dataset.prev = catSel.value;
+    catSel.addEventListener("change", function () {
+      if (catSel.value !== "__new") { catSel.dataset.prev = catSel.value; return; }
+      newCatFromSelect(catSel, m.$("[name=type]").value, function (name) {
+        UI.setHtml(catSel, h`${catOptions(name)}`);
+        catSel.value = name; catSel.dataset.prev = name;
+      });
+    });
     var del = m.$("[data-del]");
     if (del) del.addEventListener("click", function () { m.close(); App.remove("family_tx", t.id); });
     if (t.originalAmount) {
