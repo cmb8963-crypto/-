@@ -454,27 +454,36 @@
       ${a.chargeLines.map(function (l) { return { d: l.date, t: l.label, c: l.amount, m: l.kind === "monthly" ? l.month : "" }; })
         .concat(a.pendingMonth ? [{ d: a.pendingMonth.month + "-01", t: "ליווי חודשי - " + C.monthLabel(a.pendingMonth.month) + " · ייקבע בסוף החודש (עדיין לא חויב)", m: a.pendingMonth.month, pend: true }] : []).concat(a.payments.map(function (p) { return { d: p.date, t: "תשלום - " + (C.PAY_METHODS[p.method] || ""), p: C.num(p.amount) }; }))
         .sort(function (x, y) { return String(x.d || "").localeCompare(String(y.d || "")); })
-        .map(function (l) { return h`<tr class="${l.pend ? "muted" : ""}"><td>${C.fmtDate(l.d) || "—"}</td><td>${l.t}${l.m ? (l.pend ? h` <button class="btn btn-outline btn-xs" data-act="monthFee" data-client="${c.id}" data-m="${l.m}">קביעת סכום</button>` : h` <button class="btn btn-ghost btn-xs" data-act="monthFee" data-client="${c.id}" data-m="${l.m}" title="שינוי הסכום לחודש הזה" aria-label="שינוי סכום">✎</button>`) : ""}</td><td class="n">${l.c !== undefined ? C.fmtMoney(l.c) : ""}</td><td class="n neg">${l.p !== undefined ? C.fmtMoney(l.p) : ""}</td></tr>`; })}
+        .map(function (l) { return h`<tr class="${l.pend ? "muted" : ""}"><td>${C.fmtDate(l.d) || "—"}</td><td>${l.t}${l.m ? (l.pend ? h` <button class="btn btn-outline btn-xs" data-act="monthFee" data-client="${c.id}" data-m="${l.m}">קביעת סכום</button>` : h` <button class="btn btn-ghost btn-xs" data-act="monthFee" data-client="${c.id}" data-m="${l.m}" title="שינוי הסכום לחודש הזה" aria-label="שינוי סכום">✎</button>`) : ""}${l.m && monthNotes(c)[l.m] ? h`<div class="small muted">📝 ${monthNotes(c)[l.m]}</div>` : ""}</td><td class="n">${l.c !== undefined ? C.fmtMoney(l.c) : ""}</td><td class="n neg">${l.p !== undefined ? C.fmtMoney(l.p) : ""}</td></tr>`; })}
       </tbody><tfoot><tr><td colspan="2">${a.balance > 0.5 ? "יתרת חוב" : a.balance < -0.5 ? "יתרת זכות" : "מאוזן"}</td><td class="n">${C.fmtMoney(a.totalCharges)}</td><td class="n">${C.fmtMoney(a.totalPaid)}</td></tr></tfoot></table></div></div>`;
   }
 
   // Change the monthly fee for one month, or from that month on (earlier months keep their price).
+  // private notes per month for monthly-retainer clients (why this amount) - never shown to the client
+  function monthNotes(c) {
+    var v = c && c.monthlyNotes;
+    if (typeof v === "string") { try { v = JSON.parse(v); } catch (e) { v = null; } }
+    return v && typeof v === "object" ? v : {};
+  }
   Actions.monthFee = function (t) {
-    var c = App.client(t.dataset.client), mk = t.dataset.m;
+    var c = App.client(t.dataset.client), mk = t.dataset.m, notes = monthNotes(c);
     var ov = C.monthlyOverrides(c), cur = ov[mk] !== undefined ? C.num(ov[mk]) : C.num(c.monthlyFee);
     var m = UI.modal({ title: "ליווי חודשי - " + C.monthLabel(mk),
       body: h`<label class="field"><span>סכום לחודש ${C.monthLabel(mk)} ₪</span><input type="number" id="mfAmt" value="${cur}" min="0"></label>
+        <label class="field" style="margin-top:12px"><span>הערה - למה הסכום הזה (רק לך, הלקוח לא רואה)</span><textarea id="mfNote" rows="2" placeholder="למשל: 2 פגישות בלבד החודש בגלל החגים">${notes[mk] || ""}</textarea></label>
         <label class="check" style="margin-top:12px"><input type="radio" name="mfScope" value="one" checked> רק לחודש הזה</label>
         <label class="check" style="margin-top:6px"><input type="radio" name="mfScope" value="on"> מהחודש הזה והלאה (המחיר החודשי הקבוע ישתנה; החודשים שלפני נשארים כמו שהיו)</label>
         ${ov[mk] !== undefined ? h`<p class="small muted" style="margin-top:10px">כרגע: מחיר מיוחד לחודש הזה. <a href="#" data-reset>חזרה למחיר הרגיל (${C.fmtMoney(c.monthlyFee)})</a></p>` : ""}`,
       foot: h`<button class="btn btn-primary" data-ok>שמירה</button><button class="btn btn-outline" data-close>ביטול</button>` });
-    async function save(newOv, extra) {
-      var row = Object.assign({ id: c.id, monthlyOverrides: JSON.stringify(newOv) }, extra || {});
+    async function save(newOv, extra, keepNote) {
+      var n = Object.assign({}, notes), txt = keepNote === false ? "" : m.$("#mfNote").value.trim();
+      if (txt) n[mk] = txt; else delete n[mk];
+      var row = Object.assign({ id: c.id, monthlyOverrides: JSON.stringify(newOv), monthlyNotes: JSON.stringify(n) }, extra || {});
       m.close();
       await App.save("clients", [row], { msg: "עודכן" });
     }
     var rs = m.$("[data-reset]");
-    if (rs) rs.addEventListener("click", function (e) { e.preventDefault(); var o = Object.assign({}, ov); delete o[mk]; save(o); });
+    if (rs) rs.addEventListener("click", function (e) { e.preventDefault(); var o = Object.assign({}, ov); delete o[mk]; save(o, null, false); });
     m.$("[data-ok]").addEventListener("click", function () {
       var amt = C.num(m.$("#mfAmt").value);
       if (amt < 0) { UI.toast("סכום לא תקין", true); return; }
