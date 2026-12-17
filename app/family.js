@@ -27,6 +27,8 @@
       .concat(type === "income" ? [h`<optgroup label="↩ החזר על הוצאה (מקטין את ההוצאה)">${UI.options(cats().filter(function (c) { return c.group !== "income" && c.group !== "business" && c.name !== "לא מסווג"; }).map(function (c) { return [c.name, "↩ " + c.name]; }), selected)}</optgroup>`] : [])
       .concat([h`<option value="__new">➕ קטגוריה חדשה...</option>`]);
   }
+  // what the search looks in: the description, the bank's note and your own notes
+  function txText(t) { return [t.description, t.note, t.notes].join(" ").toLowerCase(); }
   function bizCats() { return C.businessCats(App.settings()); }
   function bizGroupCats() { var m = {}; (App.db.family_categories || []).forEach(function (c) { if (c.group === "business") m[c.name] = true; }); return m; }
   function catNames() { return (App.db.family_categories || []).map(function (c) { return c.name; }); }
@@ -111,7 +113,7 @@
     var tx = (App.db.family_tx || []).filter(function (t) { return C.monthKey(t.date) === ui.month; }).filter(function (t) {
       if (ui.catFilter && (t.category || "לא מסווג") !== ui.catFilter) return false;
       if (ui.accFilter && t.account !== ui.accFilter) return false;
-      if (q && String(t.description || "").toLowerCase().indexOf(q) === -1) return false;
+      if (q && txText(t).indexOf(q) === -1) return false;
       return true;
     }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
     // business transactions live in the business tab; shown here only on request
@@ -158,7 +160,7 @@
         <div class="row" style="margin-top:12px"><button class="btn btn-outline btn-sm" data-act="newCat">+ קטגוריה חדשה</button><a class="btn btn-ghost btn-sm" href="#family/budget">כל הקטגוריות והתקציב ←</a></div>
       </div>
       ${ui.catFilter === "__business" ? bizSummary(f) : h`<div class="card"><div class="card-title"><h3>תנועות (${tx.length})</h3></div>
-        <div class="toolbar"><input type="search" placeholder="חיפוש בית עסק..." value="${ui.txSearch}" data-change="fTxSearch" aria-label="חיפוש">
+        <div class="toolbar"><input type="search" placeholder="חיפוש בית עסק או הערה..." value="${ui.txSearch}" data-change="fTxSearch" aria-label="חיפוש">
           <select data-change="fAcc" aria-label="חשבון">${UI.options([["", "כל החשבונות"]].concat(accounts().map(function (a) { return [a, a]; })), ui.accFilter)}</select>
           ${bizRows.length ? h`<button class="chip ${ui.showBiz ? "active" : ""}" data-act="fShowBiz" title="תנועות שכבר נספרות בעסק">💼 ${ui.showBiz ? "הסתרת" : "הצגת"} ${bizRows.length} תנועות העסק</button>` : ""}</div>
         <div class="table-wrap" style="max-height:70vh;overflow:auto"><table class="t"><thead><tr><th>תאריך</th><th>תיאור</th><th class="n">סכום</th><th>קטגוריה</th><th></th></tr></thead><tbody>
@@ -349,7 +351,7 @@
     var all = cat === "__all";   // every category - useful with the search (e.g. all electricity bills)
     var q = String(ui.yearSearch || "").trim().toLowerCase();
     var tx = (App.db.family_tx || []).filter(function (t) {
-      return String(t.date).slice(0, 4) === year && (all || catOf(t) === cat) && (!q || String(t.description || "").toLowerCase().indexOf(q) !== -1);
+      return String(t.date).slice(0, 4) === year && (all || catOf(t) === cat) && (!q || txText(t).indexOf(q) !== -1);
     }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
     // with "all categories": how the found transactions split between categories
     var split = {};
@@ -372,7 +374,7 @@
     <div class="card"><div class="toolbar">
       <label class="field" style="min-width:220px"><span>קטגוריה</span><select data-change="yearCat">${UI.options([["__all", "★ כל הקטגוריות (לחיפוש)"]].concat(catList.map(function (n) { return [n, n + (used[n] ? " (" + used[n] + ")" : "")]; })), cat)}</select></label>
       <label class="field" style="width:auto"><span>שנה</span><select data-change="catYear" style="width:auto">${UI.options(Object.keys(years).sort().reverse(), year)}</select></label>
-      <label class="field" style="flex:1;min-width:180px"><span>חיפוש בית עסק</span><input type="search" value="${ui.yearSearch || ""}" data-change="yearSearch" placeholder="למשל: חשמל"></label>
+      <label class="field" style="flex:1;min-width:180px"><span>חיפוש בית עסק או הערה</span><input type="search" value="${ui.yearSearch || ""}" data-change="yearSearch" placeholder="למשל: חשמל, תיווך"></label>
     </div>
     ${all && !q ? h`<p class="small muted" style="margin-top:10px">טיפ: כתבו בחיפוש שם של בית עסק (למשל "חשמל") כדי לראות את כל החיובים שלו, בכל הקטגוריות.</p>` : ""}
     ${all && Object.keys(split).length > 1 ? h`<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><span class="small muted">מתחלק ל:</span>${Object.keys(split).map(function (k) { return h`<span class="badge">${k} · ${C.fmtMoney(split[k])}</span>`; })}</div>` : ""}
