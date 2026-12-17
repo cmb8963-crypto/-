@@ -557,7 +557,10 @@
   };
 
   function txForm(t) {
-    t = t || { date: C.ymd(new Date()), type: "expense", account: C.ACCOUNTS[0] };
+    t = t || { date: C.ymd(new Date()), type: "expense", account: ui.lastManualAcc || "מזומן" };
+    // payment source: quick choices first, then the real accounts (bank / credit cards) from the imports
+    var accOpts = ["מזומן", "העברה"].concat(accounts().filter(function (a) { return a !== "מזומן / אחר"; }));
+    if (t.account && accOpts.indexOf(t.account) === -1) accOpts.push(t.account);
     var m = UI.modal({
       title: t.id ? "עריכת תנועה" : "תנועה ידנית",
       body: h`<div class="form-grid" id="txBox">
@@ -565,7 +568,7 @@
         <label class="field"><span>תאריך</span><input type="date" name="date" value="${t.date}"></label>
         <label class="field span-2"><span>תיאור</span><input type="text" name="description" value="${t.description}"></label>
         <label class="field"><span>סכום ₪</span><input type="number" name="amount" value="${t.amount}" min="0" step="0.01"></label>
-        <label class="field"><span>חשבון</span><input type="text" name="account" value="${t.account}" list="accList"><datalist id="accList">${accounts().map(function (a) { return h`<option value="${a}">`; })}</datalist></label>
+        <label class="field"><span>שולם ב...</span><select name="account">${UI.options(accOpts, t.account)}<option value="__other">➕ אחר...</option></select></label>
         <label class="field span-2"><span>קטגוריה</span><select name="category">${catOptions(t.category || "לא מסווג")}</select></label>
         <label class="field span-2"><span>הערות</span><input type="text" name="notes" value="${t.notes}"></label>
         <label class="check span-2"><input type="checkbox" name="excluded" ${C.bool(t.excluded) ? raw("checked") : ""}> לא לספור בתקציב (למשל העברה בין חשבונות או חיוב כרטיס אשראי בעו"ש)</label></div>`,
@@ -574,8 +577,18 @@
     m.$("[data-save]").addEventListener("click", function () {
       var d = UI.formData(m.$("#txBox"));
       if (!(C.num(d.amount) > 0) || !d.date) { UI.toast("יש למלא תאריך וסכום", true); return; }
-      d.id = t.id; if (!t.id) d.source = "manual";
+      if (d.account === "__other") { UI.toast("יש לבחור במה שולם", true); return; }
+      d.id = t.id; if (!t.id) { d.source = "manual"; ui.lastManualAcc = d.account; }
       m.close(); App.save("family_tx", [d]);
+    });
+    var accSel = m.$("[name=account]");
+    accSel.dataset.prev = accSel.value;
+    accSel.addEventListener("change", function () {
+      if (accSel.value !== "__other") { accSel.dataset.prev = accSel.value; return; }
+      var name = (window.prompt("במה שולם? (למשל: אשראי 9607, צ'ק)") || "").trim();
+      if (!name) { accSel.value = accSel.dataset.prev; return; }
+      var o = document.createElement("option"); o.value = name; o.textContent = name;
+      accSel.insertBefore(o, accSel.lastElementChild); accSel.value = name; accSel.dataset.prev = name;
     });
     // "➕ קטגוריה חדשה..." in this form: open the category form, then select the new category here
     var catSel = m.$("[name=category]");
