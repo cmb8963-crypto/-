@@ -406,11 +406,11 @@
           <td class="n ${t.type === "income" ? "t-good" : ""}">${t.type === "income" ? "+" : ""}${C.fmtMoney(t.amount)}</td>
           <td>${C.bool(t.business)
             ? h`<span class="badge gold" title="כבר נספר בעסק - לא נספר שוב במשפחה">💼 ${t.type === "income" ? "הכנסה מהעסק" : "עסק · " + (t.businessCategory || "שונות")}${t.matchNote ? " · " + t.matchNote : ""}</span>
-               <button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="להחזיר לתקציב המשפחה">↩</button>`
+               <button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="להחזיר לתקציב המשפחה">↩</button><button class="btn btn-ghost btn-xs" data-act="editTx" data-id="${t.id}" title="עריכה" aria-label="עריכה">✎</button>`
             : h`<div class="row" style="gap:4px;flex-wrap:nowrap"><select data-change="fSetCat" data-id="${t.id}" style="min-height:32px;padding:4px 6px;font-size:12.5px">${catOptions(t.category || "לא מסווג", t.type)}</select>
                 <button class="btn btn-ghost btn-xs" data-act="txBiz" data-id="${t.id}" title="${t.type === "income" ? "הכנסה מהעסק - כבר רשומה בלשונית העסק" : "הוצאה של העסק"}" aria-label="עסק">💼</button>
                 <button class="btn btn-ghost btn-xs" data-act="txSkip" data-id="${t.id}" title="${C.bool(t.excluded) ? "לספור שוב" : "לא הכנסה ולא הוצאה"}" aria-label="לא לספור">${C.bool(t.excluded) ? "↺" : "⊘"}</button>
-                ${!C.bool(t.excluded) ? h`<button class="btn btn-ghost btn-xs" data-act="splitTx" data-id="${t.id}" title="פיצול לכמה קטגוריות" aria-label="פיצול">✂</button>` : ""}</div>`}</td></tr>`;
+                ${!C.bool(t.excluded) ? h`<button class="btn btn-ghost btn-xs" data-act="splitTx" data-id="${t.id}" title="פיצול לכמה קטגוריות" aria-label="פיצול">✂</button>` : ""}<button class="btn btn-ghost btn-xs" data-act="editTx" data-id="${t.id}" title="עריכה (תיאור, סכום, תאריך, הערות)" aria-label="עריכה">✎</button></div>`}</td></tr>`;
       })}</tbody></table></div>`;
     }) : h`<div class="empty">אין תנועות בקטגוריה הזו ב-${year}</div>`}
     </div>`;
