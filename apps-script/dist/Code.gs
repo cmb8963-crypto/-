@@ -487,7 +487,7 @@ var Core = (function () {
     (db.family_tx || []).forEach(function (t) {
       if (!isBusinessTx(t, bizNames) || bool(t.excluded) || monthKey(t.date) !== mk || t.type === "income") return;
       out.push({ id: t.id, category: bool(t.business) ? (t.businessCategory || "שונות") : t.category, amount: num(t.amount), notes: t.description + (t.account ? " · " + t.account : ""),
-        recurring: false, date: t.date, fromFamily: true });
+        recurring: false, date: t.date, fromFamily: true, ownNotes: t.notes || "" });
     });
     return out;
   }
