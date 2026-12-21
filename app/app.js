@@ -194,10 +194,16 @@ var App = (function () {
     }));
     $("#subTabs").hidden = !subs.length;
     var view = $("#view");
-    var scroll = window.scrollY;
+    var scroll = window.scrollY, same = state.lastKey === r.key + r.params.join("/");
+    // inner scrolling panels (e.g. the long transaction list) keep their position on a re-render of the same screen
+    var inner = [];
+    if (same) Array.prototype.forEach.call(view.querySelectorAll("*"), function (el, i) { if (el.scrollTop > 0) inner.push([i, el.tagName, el.scrollTop]); });
     try { UI.setHtml(view, Pages[r.key](r.params)); }
     catch (e) { console.error(e); UI.setHtml(view, h`<div class="card"><b>שגיאה בהצגת המסך</b><div class="small muted ltr">${String(e.message || e)}</div></div>`); }
-    if (state.lastKey === r.key + r.params.join("/")) window.scrollTo(0, scroll);
+    if (same) {
+      window.scrollTo(0, scroll);
+      if (inner.length) { var all = view.querySelectorAll("*"); inner.forEach(function (x) { var el = all[x[0]]; if (el && el.tagName === x[1]) el.scrollTop = x[2]; }); }
+    }
     else window.scrollTo(0, 0);
     state.lastKey = r.key + r.params.join("/");
     if (Pages[r.key].after) Pages[r.key].after(r.params);
