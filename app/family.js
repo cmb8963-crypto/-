@@ -113,6 +113,60 @@
   Actions.fDrill = function (t) { ui.month = t.dataset.m; ui.catFilter = t.dataset.cat || ""; location.hash = "#family/month"; };
 
   // ================================================================ month drill-down
+  // ---------------------------------------------------------------- where the money went (donut)
+  // Fixed hue per group (colour follows the group, never its rank); categories view: the 7 largest + "אחר".
+  var PIE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"];
+  var PIE_GROUP_ORDER = ["fixed", "current", "variable", "maaser", "annual", "debt", "unexpected"];
+  var PIE_OTHER = "#9b958c";
+  function spendPie(f) {
+    var by = ui.pieBy || "group";
+    var rows = f.categories.filter(function (r) { return r.group !== "income" && r.group !== "business" && r.actual > 0; });
+    var total = rows.reduce(function (s, r) { return s + r.actual; }, 0);
+    if (!total) return "";
+    var slices;
+    if (by === "group") {
+      var g = {};
+      rows.forEach(function (r) { g[r.group] = (g[r.group] || 0) + r.actual; });
+      slices = PIE_GROUP_ORDER.filter(function (k) { return g[k] > 0; }).map(function (k) {
+        return { name: C.FAMILY_GROUPS[k], value: g[k], color: PIE_COLORS[PIE_GROUP_ORDER.indexOf(k)] };
+      }).sort(function (a, b) { return b.value - a.value; });
+    } else {
+      var sorted = rows.slice().sort(function (a, b) { return b.actual - a.actual; });
+      slices = sorted.slice(0, 7).map(function (r, i) { return { name: r.category, value: r.actual, color: PIE_COLORS[i], cat: r.category }; });
+      var rest = sorted.slice(7).reduce(function (s, r) { return s + r.actual; }, 0);
+      if (rest > 0) slices.push({ name: "אחר (" + (sorted.length - 7) + " קטגוריות)", value: rest, color: PIE_OTHER });
+    }
+    // donut geometry
+    var R = 96, r0 = 60, cx = 110, cy = 110, a = -Math.PI / 2;
+    function pt(rad, ang) { return (cx + rad * Math.cos(ang)).toFixed(2) + " " + (cy + rad * Math.sin(ang)).toFixed(2); }
+    var paths = slices.map(function (sl) {
+      var frac = sl.value / total, a1 = a, a2 = a + frac * 2 * Math.PI; a = a2;
+      var pct = Math.round(frac * 1000) / 10;
+      var title = sl.name + " · " + pct + "% · " + C.fmtMoney(sl.value);
+      if (frac >= 0.9999) return h`<g><title>${title}</title><circle cx="${cx}" cy="${cy}" r="${(R + r0) / 2}" fill="none" stroke="${sl.color}" stroke-width="${R - r0}"></circle></g>`;
+      var big = a2 - a1 > Math.PI ? 1 : 0;
+      var d = "M " + pt(R, a1) + " A " + R + " " + R + " 0 " + big + " 1 " + pt(R, a2) + " L " + pt(r0, a2) + " A " + r0 + " " + r0 + " 0 " + big + " 0 " + pt(r0, a1) + " Z";
+      return h`<path class="pie-slice" d="${d}" fill="${sl.color}" stroke="#fff" stroke-width="2"><title>${title}</title></path>`;
+    });
+    return h`<div class="card section"><div class="card-title"><h3>לאן הלך הכסף - ${C.monthLabel(ui.month)}</h3>
+        <div class="chips"><button class="chip ${by === "group" ? "active" : ""}" data-act="pieBy" data-by="group">לפי קבוצות</button><button class="chip ${by === "cat" ? "active" : ""}" data-act="pieBy" data-by="cat">לפי קטגוריות</button></div></div>
+      <div class="row" style="gap:28px;align-items:center;flex-wrap:wrap">
+        <svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="חלוקת ההוצאות באחוזים" style="flex:none">
+          ${paths}
+          <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-size="12" fill="var(--muted,#8a7e6f)">סה"כ הוצאות</text>
+          <text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="19" font-weight="700" fill="var(--ink,#2b2520)">${C.fmtMoney(total)}</text>
+        </svg>
+        <div class="table-wrap" style="flex:1;min-width:260px"><table class="t"><tbody>${slices.map(function (sl) {
+          var pct = Math.round(sl.value / total * 1000) / 10;
+          return h`<tr class="${sl.cat ? "click" : ""}" ${sl.cat ? raw('data-act="fCat" data-cat="' + C.escapeHtml(sl.cat) + '"') : ""}>
+            <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${sl.color};vertical-align:-1px;margin-inline-end:8px"></span>${sl.name}</td>
+            <td class="n"><b>${pct}%</b></td><td class="n">${C.fmtMoney(sl.value)}</td>
+            <td style="width:28%"><div style="height:8px;border-radius:4px;background:var(--line,#eee5d6)"><div style="height:8px;border-radius:4px;width:${Math.max(2, pct)}%;background:${sl.color}"></div></div></td></tr>`;
+        })}</tbody></table></div>
+      </div></div>`;
+  }
+  Actions.pieBy = function (t) { ui.pieBy = t.dataset.by; App.render(); };
+
   Pages["family/month"] = function () {
     var f = C.familyMonth(App.db, ui.month);
     var q = ui.txSearch.trim().toLowerCase();
@@ -141,6 +195,7 @@
       return cand ? h`<div class="aitem warn" style="margin-top:12px">🔗 <span>${cand} הפקדות בבנק נראות כמו תשלומים מלקוחות שכבר רשומים בעסק (אותו סכום, תאריך קרוב).</span><button class="btn btn-primary btn-xs" data-act="matchDeposits">סימון כ"הכנסה מהעסק"</button></div>` : "";
     })()}
     ${f.businessDepositsCount || f.businessPaidCount ? h`<p class="small muted" style="margin:8px 2px 0">💼 תנועות של העסק בבנק ובאשראי (תשלומי לקוחות, הוצאות עסק) כבר כלולות ב"נכנס מהעסק" - הן מסומנות 💼 ברשימה ולא נספרות כאן פעמיים.</p>` : ""}
+    ${spendPie(f)}
     <div class="grid section fam-split" style="align-items:start">
       <div class="card"><div class="card-title"><h3>לפי קטגוריות</h3>${ui.catFilter ? h`<button class="chip active" data-act="fCat" data-cat="">סינון: ${ui.catFilter === "__business" ? "הכנסה מהעסק" : ui.catFilter} ✕</button>` : ""}</div>
         ${order.filter(function (g) { return groups[g] || (g === "income" && f.businessNet); }).map(function (g) {
