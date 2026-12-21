@@ -1134,10 +1134,25 @@
     <div class="card section"><div class="card-title"><h3>הוצאות ${C.monthLabel(ui.pnlMonth)}</h3>${monthNav("pnlMonth", ui.pnlMonth, false)}</div>
       <div class="table-wrap"><table class="t"><thead><tr><th>קטגוריה</th><th class="n">סכום</th><th>סוג</th><th>הערות</th><th></th></tr></thead><tbody>
       ${cur.expenses.length ? cur.expenses.map(function (e) {
-        return h`<tr><td>${e.category}</td><td class="n">${C.fmtMoney(e.amount)}</td><td>${e.fromFamily ? h`<span class="badge gold">💼 מהאשראי / הבנק</span>` : e.recurring ? h`<span class="badge info">קבועה</span>` : "חד-פעמית"}</td><td>${e.notes || ""}</td>
-          <td>${e.fromFamily ? h`<a class="btn btn-ghost btn-xs" href="#family/month" title="מנוהל בכלכלת המשפחה (כפתור ↩ משפחה מחזיר)">←</a>` : h`<button class="btn btn-ghost btn-xs" data-act="editExpense" data-id="${e.id}">✎</button>`}</td></tr>`;
+        return h`<tr><td>${e.category}</td><td class="n">${C.fmtMoney(e.amount)}</td><td>${e.fromFamily ? h`<span class="badge gold">💼 מהאשראי / הבנק</span>` : e.recurring ? h`<span class="badge info">קבועה</span>` : "חד-פעמית"}</td><td>${e.notes || ""}${e.ownNotes ? h`<div class="small">📝 ${e.ownNotes}</div>` : ""}</td>
+          <td class="nowrap">${e.fromFamily ? h`<button class="btn btn-ghost btn-xs" data-act="editFamBizNote" data-id="${e.id}" title="הערות" aria-label="עריכת הערות">✎</button><a class="btn btn-ghost btn-xs" href="#family/month" title="מנוהל בכלכלת המשפחה (כפתור ↩ משפחה מחזיר)">←</a>` : h`<button class="btn btn-ghost btn-xs" data-act="editExpense" data-id="${e.id}">✎</button>`}</td></tr>`;
       }) : h`<tr><td colspan="5" class="empty">אין הוצאות בחודש זה</td></tr>`}</tbody>
       <tfoot><tr><td>סה"כ</td><td class="n">${C.fmtMoney(cur.expenseTotal)}</td><td colspan="3">גבייה ${C.fmtMoney(cur.collected)}${cur.otherIncome ? " + הכנסות אחרות " + C.fmtMoney(cur.otherIncome) : ""} · רווח נקי <b>${C.fmtMoney(cur.net)}</b></td></tr></tfoot></table></div></div>`;
+  };
+  // business expense paid from the family card / bank: edit its notes (and business category) here
+  Actions.editFamBizNote = function (t) {
+    var tx = C.byId(App.db.family_tx, t.dataset.id); if (!tx) return;
+    var cats = C.businessCats(App.settings());
+    var m = UI.modal({ title: "הוצאת עסק · " + tx.description,
+      body: h`<div class="small muted" style="margin-bottom:10px">${C.fmtDate(tx.date)} · ${C.fmtMoney(tx.amount)} · ${tx.account || ""}</div>
+        ${C.bool(tx.business) ? h`<label class="field"><span>קטגוריה בעסק</span><select id="fbCat">${UI.options(cats.indexOf(tx.businessCategory) === -1 && tx.businessCategory ? cats.concat([tx.businessCategory]) : cats, tx.businessCategory || "שונות")}</select></label>` : ""}
+        <label class="field" style="margin-top:10px"><span>הערות</span><textarea id="fbNote" rows="3" placeholder="למשל: מנוי שנתי, ציוד לקליניקה...">${tx.notes || ""}</textarea></label>`,
+      foot: h`<button class="btn btn-primary" data-ok>שמירה</button><button class="btn btn-outline" data-close>ביטול</button>` });
+    m.$("[data-ok]").addEventListener("click", function () {
+      var row = { id: tx.id, notes: m.$("#fbNote").value.trim() };
+      if (m.$("#fbCat")) row.businessCategory = m.$("#fbCat").value;
+      m.close(); App.save("family_tx", [row], { msg: "נשמר" });
+    });
   };
   Actions.pnlYear = function (t) { ui.pnlYear = t.value; App.render(); };
   Actions.pnlMonth = function (t) { ui.pnlMonth = t.dataset.m; App.render(); };
