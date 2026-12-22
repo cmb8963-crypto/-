@@ -162,7 +162,7 @@ var App = (function () {
 
   // ------------------------------------------------------------ routing
   var SUBTABS = {
-    biz: [["biz/dashboard", "דשבורד"], ["biz/clients", "לקוחות"], ["biz/sessions", "יומן פגישות"], ["biz/payments", "תשלומים"],
+    biz: [["biz/today", "היום"], ["biz/dashboard", "דשבורד"], ["biz/clients", "לקוחות"], ["biz/sessions", "יומן פגישות"], ["biz/payments", "תשלומים"],
       ["biz/pnl", "רווח והפסד"], ["biz/emails", "מיילים ותזכורות"], ["biz/inbox", "בקשות והודעות"]],
     family: [["family/overview", "סקירה"], ["family/month", "חודש"], ["family/cat", "לפי קטגוריה"], ["family/import", "ייבוא דוחות"], ["family/budget", "תקציב וקטגוריות"],
       ["family/rules", "חוקי סיווג"], ["family/loans", "משכנתאות והלוואות"]],
@@ -268,6 +268,7 @@ var App = (function () {
           <label class="field"><span>שם המאמן (חתימה במיילים)</span><input type="text" name="coachName" value="${st.coachName}"></label>
           <label class="field"><span>שם העסק</span><input type="text" name="businessName" value="${st.businessName}"></label>
           <label class="field span-2"><span>כתובת האתר</span><input type="url" name="siteUrl" value="${st.siteUrl}" class="ltr"></label>
+          <label class="field"><span>שם העוזר האישי</span><input type="text" name="assistantName" value="${st.assistantName || "צפוני"}"></label>
           <label class="field span-2"><span>קישור לקביעת פגישה במיילים (דף הזמנה / וואטסאפ). ריק = "להשיב למייל"</span><input type="url" name="bookingLink" value="${st.bookingLink || ""}" class="ltr" placeholder="https://wa.me/972..."></label>
           <label class="field"><span>מחיר ברירת מחדל לפגישה ₪</span><input type="number" name="defaultRate" value="${st.defaultRate}"></label>
           <label class="field"><span>משך פגישה ברירת מחדל (דק')</span><input type="number" name="defaultSessionMinutes" value="${st.defaultSessionMinutes}"></label>

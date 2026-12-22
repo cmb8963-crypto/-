@@ -125,3 +125,37 @@
 /* family month: categories | transactions (wider) */
 .fam-split { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 @media (max-width: 1000px) { .fam-split { grid-template-columns: 1fr; } }
+
+/* "היום" - meeting assistant, stage 1 */
+.tz { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+.tz-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.tz-hello { display: flex; align-items: center; gap: 12px; }
+.tz-card { background: #fff; border: 1px solid var(--border); border-radius: 22px; padding: 30px 26px 26px; box-shadow: var(--shadow); text-align: center; position: relative; overflow: hidden; }
+.tz-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--gold); }
+.tz-card.live::before { background: var(--good); }
+.tz-name { font-family: "Frank Ruhl Libre", serif; font-size: 34px; font-weight: 800; color: var(--ink); margin: 6px 0 8px; line-height: 1.2; }
+.tz-meta { display: flex; justify-content: center; gap: 8px; color: var(--muted); font-size: 14px; }
+.tz-badges { display: flex; justify-content: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.tz-actions { display: flex; justify-content: center; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+.tz-rec[disabled] { opacity: .55; cursor: not-allowed; }
+.tz-brief { text-align: right; }
+.tz-brief-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.tz-q { background: var(--gold-wash, #F6EEDF); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.tz-sec { margin-top: 12px; }
+.tz-sec ul { margin: 4px 0 0; padding-inline-start: 20px; }
+.tz-sec li { margin: 3px 0; }
+.tz-side { position: sticky; top: 120px; padding: 14px; }
+.tz-daynav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; font-size: 14px; }
+.tz-list { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow: auto; }
+.tz-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: right; background: none; border: 1px solid transparent; border-radius: 10px; padding: 9px 10px; cursor: pointer; font: inherit; color: var(--ink); }
+.tz-item:hover { background: var(--cream-2); }
+.tz-item.on { background: var(--gold-wash, #F6EEDF); border-color: #E6D3AE; font-weight: 700; }
+.tz-item.past { color: var(--muted); }
+.tz-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; min-width: 42px; }
+.tz-who { flex: 1; }
+.tz-sidefoot { display: flex; gap: 6px; justify-content: space-between; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.tz-drawer-back { position: fixed; inset: 0; background: rgba(29,43,58,.18); z-index: 40; }
+.tz-drawer { position: fixed; top: 0; bottom: 0; right: 0; width: min(420px, 92vw); background: #fff; z-index: 41; box-shadow: -10px 0 40px rgba(0,0,0,.12); padding: 20px; overflow: auto; }
+.tz-drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.tz-drawer .alist { gap: 6px; }
+@media (max-width: 860px) { .tz { grid-template-columns: 1fr; } .tz-side { position: static; order: -1; } .tz-name { font-size: 28px; } }
