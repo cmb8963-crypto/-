@@ -125,6 +125,7 @@ var Core = (function () {
 
   var DEFAULT_SETTINGS = {
     coachName: "חיים מאיר ברויער",
+    assistantName: "צפוני",       // the meeting assistant's name (can be changed in the settings)
     businessName: "חיים מאיר ברויער - ייעוץ וליווי",
     siteUrl: "https://chaimbreuer.co.il",
     bookingLink: "",               // link for "book another meeting" in e-mails (booking page / WhatsApp); empty = "reply to this e-mail"
