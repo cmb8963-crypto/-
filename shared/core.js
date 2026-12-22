@@ -266,7 +266,8 @@ var Core = (function () {
     var nowStr = ymdhm(now);
     var client = byId(db.clients, clientId) || { id: clientId, name: "?" };
     var sessions = sessionsOf(db, clientId);
-    var consumed = sessions.filter(function (s) { return CONSUMING[s.status]; });
+    // historyOnly: meetings imported from old records - they count as held, but are never billed and use no package
+    var consumed = sessions.filter(function (s) { return CONSUMING[s.status] && !bool(s.historyOnly); });
     var packages = (db.packages || []).filter(function (p) { return p.clientId === clientId; })
       .sort(function (a, b) { return String(a.startDate || "").localeCompare(String(b.startDate || "")); })
       .map(function (p) {
