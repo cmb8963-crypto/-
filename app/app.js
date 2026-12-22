@@ -307,6 +307,10 @@ var App = (function () {
         <div class="row" style="margin-top:12px"><button class="btn btn-primary" data-act="importLegacy">ייבוא</button>
           ${C.bool(st.legacyImported) ? h`<span class="badge good">יובא בעבר</span><button class="btn btn-ghost btn-sm" data-act="importLegacy" data-force="1">ייבוא מחדש (מחליף את הנתונים שיובאו)</button>` : ""}</div>
       </div>
+      <div class="card"><div class="card-title"><h3>ייבוא היסטוריה מקובץ</h3></div>
+        <p class="small muted">קובץ ייבוא שהוכן עבורך (JSON) עם לקוחות ופגישות ישנים. הפגישות נרשמות כהיסטוריה בלבד - בלי חיוב ובלי שימוש בסלים. לפני השמירה מוצג כל מה שייכנס.</p>
+        <label class="btn btn-outline" style="margin-top:10px">בחירת קובץ ייבוא<input type="file" accept=".json,application/json" data-change="importHistory" hidden></label>
+      </div>
       <div class="card"><div class="card-title"><h3>Google Drive וגיבוי</h3></div>
         <dl class="kv">
           <dt>חשבון</dt><dd class="ltr">${state.meta.account || "—"}</dd>
@@ -379,6 +383,51 @@ var App = (function () {
     if (!r.ok) { UI.toast("הסנכרון נכשל" + (r.message ? ": " + r.message : ""), true); return; }
     UI.toast(r.demo ? "במצב הדגמה אין סנכרון אמיתי" : "סונכרן: " + r.added + " חדשות, " + r.updated + " עודכנו, " + r.cancelled + " בוטלו" + (r.unmatched ? ", " + r.unmatched + " לא משויכות" : ""));
     await reload();
+  };
+  // ---- import of old records (clients + history-only meetings) from a prepared JSON file
+  Actions.importHistory = function (t) {
+    var f = t.files && t.files[0]; t.value = "";
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      var d;
+      try { d = JSON.parse(rd.result); } catch (e) { UI.toast("הקובץ אינו קובץ ייבוא תקין", true); return; }
+      if (!d || d.kind !== "history-import" || !Array.isArray(d.sessions)) { UI.toast("הקובץ אינו קובץ ייבוא תקין", true); return; }
+      var newClients = (d.clients || []).filter(function (c) { return c && c.id && c.name; });
+      var patches = (d.patchClients || []).filter(function (p) { return p && p.id && client(p.id); });
+      var missing = (d.patchClients || []).filter(function (p) { return p && p.id && !client(p.id); });
+      var known = {}; newClients.forEach(function (c) { known[c.id] = true; }); (state.db.clients || []).forEach(function (c) { known[c.id] = true; });
+      var sessions = d.sessions.filter(function (x) { return x && x.id && known[x.clientId] && /^\d{4}-\d{2}-\d{2}/.test(x.date || ""); })
+        .map(function (x) { return Object.assign({}, x, { status: "held", historyOnly: "true" }); });
+      var bad = d.sessions.length - sessions.length;
+      var already = sessions.filter(function (x) { return C.byId(state.db.sessions, x.id); }).length;
+      var per = {}; sessions.forEach(function (x) { per[x.clientId] = (per[x.clientId] || 0) + 1; });
+      var nameOf = function (id) { var c = client(id) || newClients.filter(function (x) { return x.id === id; })[0]; return c ? c.name : id; };
+      var m = UI.modal({ title: "ייבוא היסטוריה - בדיקה לפני שמירה", wide: true,
+        body: h`<p><b>${newClients.length}</b> לקוחות חדשים (לא פעילים) · <b>${patches.length}</b> לקוחות קיימים מקבלים פגישות והערה · <b>${sessions.length}</b> פגישות (היסטוריה בלבד, בלי חיוב)</p>
+          ${already ? h`<p class="small" style="color:var(--warn)">${already} מהפגישות כבר יובאו בעבר - הן יתעדכנו ולא ייכפלו.</p>` : ""}
+          ${bad || missing.length ? h`<p class="small" style="color:var(--bad)">${bad ? bad + " פגישות לא תקינות יידלגו. " : ""}${missing.length ? missing.length + " לקוחות קיימים לא נמצאו ויידלגו." : ""}</p>` : ""}
+          <div class="table-wrap" style="max-height:50vh;overflow:auto"><table class="t"><thead><tr><th>לקוח</th><th></th><th class="n">פגישות</th></tr></thead><tbody>
+          ${newClients.map(function (c) { return h`<tr><td>${c.name}</td><td><span class="badge">חדש · לא פעיל</span></td><td class="n">${per[c.id] || 0}</td></tr>`; })}
+          ${patches.map(function (p) { return h`<tr><td>${nameOf(p.id)}</td><td><span class="badge info">קיים במערכת</span></td><td class="n">${per[p.id] || 0}</td></tr>`; })}
+          </tbody></table></div>`,
+        foot: h`<button class="btn btn-primary" data-ok>אישור וייבוא</button><button class="btn btn-outline" data-close>ביטול</button>` });
+      m.$("[data-ok]").addEventListener("click", async function () {
+        this.disabled = true;
+        var rows = newClients.map(function (c) { return Object.assign({}, c, { status: c.status || "inactive" }); })
+          .concat(patches.map(function (p) {
+            var cur = client(p.id), note = String(p.appendNote || "").trim(), old = String(cur.notes || "");
+            return { id: p.id, notes: note && old.indexOf(note) === -1 ? (old ? old + "\n" : "") + note : old };
+          }));
+        var r1 = rows.length ? await save("clients", rows, { toast: false, silent: true }) : [];
+        var r2 = r1 && sessions.length ? await save("sessions", sessions, { toast: false, silent: true }) : [];
+        m.close();
+        if (!r1 || !r2) { UI.toast("הייבוא נכשל - שום דבר לא נמחק, אפשר לנסות שוב", true); return; }
+        render();
+        UI.toast("יובאו " + newClients.length + " לקוחות חדשים ו-" + sessions.length + " פגישות");
+      });
+    };
+    rd.readAsText(f);
   };
   Actions.importLegacy = async function (t) {
     var url = UI.$("#legacyUrl").value;
