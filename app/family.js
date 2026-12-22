@@ -107,7 +107,8 @@
           <td class="n">${C.fmtMoney(f.totalExpense)}</td><td class="n"><b class="${f.balance < 0 ? "t-bad" : "t-good"}">${f.tx.length || f.businessNet ? C.fmtMoney(f.balance) : ""}</b></td>
           <td>${f.overBudget.length ? h`<span class="badge bad">${f.overBudget.length}</span>` : ""}</td></tr>`;
       })}</tbody><tfoot><tr><td>סה"כ</td><td class="n">${C.fmtMoney(tot.biz)}</td><td class="n">${C.fmtMoney(tot.inc - tot.biz)}</td>${groups.map(function (g) { return h`<td class="n">${C.fmtMoney(gm.reduce(function (s, o) { return s + (o[g] || 0); }, 0))}</td>`; })}
-        <td class="n">${C.fmtMoney(tot.exp)}</td><td class="n">${C.fmtMoney(tot.inc - tot.exp)}</td><td></td></tr></tfoot></table></div></div>`;
+        <td class="n">${C.fmtMoney(tot.exp)}</td><td class="n">${C.fmtMoney(tot.inc - tot.exp)}</td><td></td></tr></tfoot></table></div></div>
+    ${spendPie(yearCategories(fms), { title: "שנת " + ui.year, key: "pieByYear", catAct: "pieYearCat" })}`;
   };
   Actions.fYear = function (t) { ui.year = t.value; App.render(); };
   Actions.fDrill = function (t) { ui.month = t.dataset.m; ui.catFilter = t.dataset.cat || ""; location.hash = "#family/month"; };
@@ -118,8 +119,9 @@
   var PIE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2"];
   var PIE_GROUP_ORDER = ["fixed", "current", "variable", "maaser", "annual", "debt", "unexpected"];
   var PIE_OTHER = "#9b958c";
-  function spendPie(f) {
-    var by = ui.pieBy || "group";
+  function spendPie(f, opts) {
+    opts = opts || {};
+    var key = opts.key || "pieBy", by = ui[key] || "group";
     var rows = f.categories.filter(function (r) { return r.group !== "income" && r.group !== "business" && r.actual > 0; });
     var total = rows.reduce(function (s, r) { return s + r.actual; }, 0);
     if (!total) return "";
@@ -148,8 +150,9 @@
       var d = "M " + pt(R, a1) + " A " + R + " " + R + " 0 " + big + " 1 " + pt(R, a2) + " L " + pt(r0, a2) + " A " + r0 + " " + r0 + " 0 " + big + " 0 " + pt(r0, a1) + " Z";
       return h`<path class="pie-slice" d="${d}" fill="${sl.color}" stroke="#fff" stroke-width="2"><title>${title}</title></path>`;
     });
-    return h`<div class="card section"><div class="card-title"><h3>לאן הלך הכסף - ${C.monthLabel(ui.month)}</h3>
-        <div class="chips"><button class="chip ${by === "group" ? "active" : ""}" data-act="pieBy" data-by="group">לפי קבוצות</button><button class="chip ${by === "cat" ? "active" : ""}" data-act="pieBy" data-by="cat">לפי קטגוריות</button></div></div>
+    var catAct = opts.catAct || "fCat";
+    return h`<div class="card section"><div class="card-title"><h3>לאן הלך הכסף - ${opts.title || C.monthLabel(ui.month)}</h3>
+        <div class="chips"><button class="chip ${by === "group" ? "active" : ""}" data-act="pieBy" data-key="${key}" data-by="group">לפי קבוצות</button><button class="chip ${by === "cat" ? "active" : ""}" data-act="pieBy" data-key="${key}" data-by="cat">לפי קטגוריות</button></div></div>
       <div class="row" style="gap:28px;align-items:center;flex-wrap:wrap">
         <svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="חלוקת ההוצאות באחוזים" style="flex:none">
           ${paths}
@@ -158,14 +161,28 @@
         </svg>
         <div class="table-wrap" style="flex:1;min-width:260px"><table class="t"><tbody>${slices.map(function (sl) {
           var pct = Math.round(sl.value / total * 1000) / 10;
-          return h`<tr class="${sl.cat ? "click" : ""}" ${sl.cat ? raw('data-act="fCat" data-cat="' + C.escapeHtml(sl.cat) + '"') : ""}>
+          return h`<tr class="${sl.cat ? "click" : ""}" ${sl.cat ? raw('data-act="' + catAct + '" data-cat="' + C.escapeHtml(sl.cat) + '"') : ""}>
             <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${sl.color};vertical-align:-1px;margin-inline-end:8px"></span>${sl.name}</td>
             <td class="n"><b>${pct}%</b></td><td class="n">${C.fmtMoney(sl.value)}</td>
             <td style="width:28%"><div style="height:8px;border-radius:4px;background:var(--line,#eee5d6)"><div style="height:8px;border-radius:4px;width:${Math.max(2, pct)}%;background:${sl.color}"></div></div></td></tr>`;
         })}</tbody></table></div>
       </div></div>`;
   }
-  Actions.pieBy = function (t) { ui.pieBy = t.dataset.by; App.render(); };
+  Actions.pieBy = function (t) { ui[t.dataset.key || "pieBy"] = t.dataset.by; App.render(); };
+  // year donut: a category opens the "לפי קטגוריה" screen for that category and year
+  Actions.pieYearCat = function (t) { ui.yearCat = t.dataset.cat; ui.yearSearch = ""; location.hash = "#family/cat"; };
+  // the year's categories, summed over its months (months still to come are left out)
+  function yearCategories(fms) {
+    var nowMk = C.thisMonth(), m = {};
+    fms.forEach(function (f) {
+      if (f.month > nowMk) return;
+      f.categories.forEach(function (r) {
+        var x = m[r.category] = m[r.category] || { category: r.category, group: r.group, actual: 0 };
+        x.actual = C.round2(x.actual + r.actual);
+      });
+    });
+    return { categories: Object.keys(m).map(function (k) { return m[k]; }) };
+  }
 
   Pages["family/month"] = function () {
     var f = C.familyMonth(App.db, ui.month);
