@@ -516,7 +516,7 @@
         <div class="row"><span class="badge">פרטי</span><span class="badge info">מהארכיון</span>
         ${UI.safeUrl(sm.sourceUrl) ? h`<a class="btn btn-ghost btn-xs" href="${UI.safeUrl(sm.sourceUrl)}" target="_blank" rel="noopener">מסמך ב-Drive</a>` : ""}</div></div>
         <div class="small muted">${sm.title}</div>
-        <details style="margin-top:10px"><summary class="small">קריאת הסיכום</summary><div class="pre small" style="margin-top:6px">${sm.text}</div></details></div>`;
+        <details style="margin-top:10px"><summary class="small">קריאת הסיכום</summary><div class="pre small" style="margin-top:6px">${raw(EmailTemplates.rich(sm.text))}</div></details></div>`;
       var s = C.byId(App.db.sessions, sm.sessionId) || {};
       return h`<div class="card" style="margin-bottom:12px"><div class="card-title"><h3>${UI.when(s.date || sm.date)}</h3>
         <div class="row">${C.bool(sm.shared) ? h`<span class="badge good">משותף עם הלקוח</span>` : h`<span class="badge">פרטי</span>`}${sm.sentAt ? h`<span class="badge info">נשלח ${C.fmtDate(sm.sentAt)}</span>` : ""}
@@ -525,10 +525,10 @@
         <button class="btn btn-outline btn-xs" data-act="summary" data-session="${sm.sessionId}">עריכה</button>
         <button class="btn btn-primary btn-xs" data-act="email" data-client="${c.id}" data-template="summary" data-session="${sm.sessionId}">✉ שליחה ללקוח</button></div></div>
         <div class="grid grid-3">
-          ${sm.points ? h`<div><h4 class="small muted">נקודות שעלו</h4><div class="pre small">${sm.points}</div></div>` : ""}
-          ${sm.decisions ? h`<div><h4 class="small muted">החלטות</h4><div class="pre small">${sm.decisions}</div></div>` : ""}
-          ${sm.homework ? h`<div><h4 class="small muted">שיעורי בית</h4><div class="pre small">${sm.homework}</div></div>` : ""}
-        </div>${sm.text ? h`<details style="margin-top:10px"><summary class="small">סיכום מלא (Notebook)</summary><div class="pre small" style="margin-top:6px">${sm.text}</div></details>` : ""}
+          ${sm.points ? h`<div><h4 class="small muted">נקודות שעלו</h4><div class="pre small">${raw(EmailTemplates.rich(sm.points))}</div></div>` : ""}
+          ${sm.decisions ? h`<div><h4 class="small muted">החלטות</h4><div class="pre small">${raw(EmailTemplates.rich(sm.decisions))}</div></div>` : ""}
+          ${sm.homework ? h`<div><h4 class="small muted">שיעורי בית</h4><div class="pre small">${raw(EmailTemplates.rich(sm.homework))}</div></div>` : ""}
+        </div>${sm.text ? h`<details style="margin-top:10px"><summary class="small">סיכום מלא (Notebook)</summary><div class="pre small" style="margin-top:6px">${raw(EmailTemplates.rich(sm.text))}</div></details>` : ""}
         ${sm.internalNotes ? h`<div class="small muted" style="margin-top:8px">🔒 ${sm.internalNotes}</div>` : ""}</div>`;
     }) : h`<div class="card empty">עוד אין סיכומי פגישות</div>`}</div>`;
   }
@@ -1283,7 +1283,8 @@
     var m = UI.modal({
       title: "סיכום פגישה - " + c.name + " · " + C.fmtDate(s.date), wide: true,
       body: h`<div class="form-grid" id="sumBox">
-        <label class="field span-2"><span>נקודות שעלו בפגישה - שורה רגילה = נושא מודגש, שורה שמתחילה ב"-" = תת-סעיף</span><textarea name="points" rows="6">${sm.points}</textarea></label>
+        <div class="span-2 row small sum-tools"><button type="button" class="btn btn-outline btn-xs" id="sumBold"><b>הדגשה</b></button><span class="muted">מסמנים מילים ולוחצים. המילים יופיעו כאן בין כוכביות, ואצל הלקוח מודגשות.</span></div>
+        <label class="field span-2"><span>נקודות שעלו בפגישה - שורה קצרה מעל רשימה = כותרת, שורה שמתחילה ב"-" = סעיף ברשימה</span><textarea name="points" rows="6">${sm.points}</textarea></label>
         <label class="field"><span>החלטות שהתקבלו</span><textarea name="decisions" rows="4">${sm.decisions}</textarea></label>
         <label class="field"><span>שיעורי בית</span><textarea name="homework" rows="4">${sm.homework}</textarea></label>
         <label class="field span-2"><span>סיכום מלא מ-Notebook (הדבקה)</span><textarea name="text" rows="5">${sm.text}</textarea></label>
@@ -1295,6 +1296,17 @@
         <label class="check span-2"><input type="checkbox" name="shared" ${C.bool(sm.shared) ? raw("checked") : ""}> להציג את הסיכום (ללא ההערות הפנימיות) באזור האישי של הלקוח</label>
       </div>`,
       foot: h`<button class="btn btn-primary" data-save>שמירה</button><button class="btn btn-outline" data-save-send>שמירה ושליחה במייל</button><button class="btn btn-ghost" data-close>ביטול</button>`
+    });
+    var lastArea = null;
+    UI.$$("textarea", m.el).forEach(function (t) { t.addEventListener("focus", function () { lastArea = t; }); });
+    m.$("#sumBold").addEventListener("mousedown", function (e) { e.preventDefault(); });   // keep the marked words selected
+    m.$("#sumBold").addEventListener("click", function () {
+      var t = lastArea, a = t && t.selectionStart, b = t && t.selectionEnd;
+      if (!t || a === b) { UI.toast("קודם מסמנים את המילים שרוצים להדגיש", true); return; }
+      var sel = t.value.slice(a, b);
+      var out = sel.indexOf("**") !== -1 ? sel.replace(/\*\*/g, "") :
+        sel.split("\n").map(function (l) { return l.replace(/^(\s*(?:[-•]\s*)?)(.*?)(\s*)$/, function (_, p, w, z) { return w ? p + "**" + w + "**" + z : l; }); }).join("\n");
+      t.setRangeText(out, a, b, "select"); t.focus();
     });
     async function doSave(send) {
       var d = UI.formData(m.$("#sumBox"));
@@ -1350,12 +1362,20 @@
     var prev = lastSent(clientId);
     var r = await App.call("previewEmail", { template: template, clientId: clientId, sessionId: sessionId });
     if (!r.ok) { UI.toast("לא ניתן להכין את המייל" + (r.message ? ": " + r.message : ""), true); return; }
+    var pdf = null;
+    if (template === "summary") {
+      var psm = (App.db.summaries || []).filter(function (x) { return x.sessionId === sessionId; })[0];
+      try { pdf = await Letterhead.make(EmailTemplates.summaryDoc(psm || {}, c.name), App.settings()); }
+      catch (e) { UI.toast("לא ניתן להכין את קובץ ה-PDF. אפשר לרענן את הדף ולנסות שוב", true); return; }
+    }
     var m = UI.modal({
       title: EmailTemplates.TYPES[template] + " → " + c.name, wide: true,
       body: h`<div class="small muted" style="margin-bottom:8px">אל: <span class="ltr">${r.to}</span> · נושא: <b>${r.subject}</b></div>
         ${withNote && prev ? h`<div class="badge warn" style="margin-bottom:8px">כבר נשלח ללקוח הזה: ${EmailTemplates.TYPES[prev.template]} ב-${C.fmtDate(prev.date)}</div>` : ""}
         ${withNote ? h`<div class="small" style="margin-bottom:8px">✏️ אפשר ללחוץ על השורות המסומנות במסגרת בתוך המייל (הפנייה והמשפט הפותח) ולשנות אותן.</div>` : ""}
         <iframe class="email-frame" sandbox="${withNote ? "allow-same-origin" : ""}" title="תצוגה מקדימה"></iframe>
+        ${pdf ? h`<h4 style="margin:14px 0 6px">📎 הקובץ המצורף (${pdf.pages.length === 1 ? "עמוד אחד" : pdf.pages.length + " עמודים"})</h4>
+          <div class="pdf-pages">${pdf.pages.map(function (p, i) { return h`<img src="${p}" alt="עמוד ${i + 1}">`; })}</div>` : ""}
         ${withNote ? h`<label class="check" style="margin-top:10px;display:flex"><input type="checkbox" id="emSaveGreet" checked> לזכור את הפנייה (השם) ללקוח הזה גם במיילים הבאים</label>
           <label class="check" style="margin-top:6px;display:flex"><input type="checkbox" id="emSaveIntro"> לשמור את המשפט הפותח לכל הלקוחות (גם במיילים הבאים)</label>` : ""}
         ${template === "welcome" ? h`<p class="small muted" style="margin-top:8px">הקישור לבחירת סיסמה במייל האמיתי אישי, חתום ותקף לשבוע.</p>` : ""}`,
@@ -1384,7 +1404,7 @@
       if (edited && m.$("#emSaveIntro").checked) App.setSetting(introKey, txt);
       var greet = withNote ? editVal("greeting") : "", greetEdited = greet && greet !== greetShown;
       if (greetEdited && m.$("#emSaveGreet").checked) App.save("clients", [{ id: clientId, greeting: greet }], { toast: false });
-      var res = await App.call("sendEmail", { template: template, clientId: clientId, sessionId: sessionId, intro: edited ? txt : "", greeting: greetEdited ? greet : "" });
+      var res = await App.call("sendEmail", { template: template, clientId: clientId, sessionId: sessionId, intro: edited ? txt : "", greeting: greetEdited ? greet : "", pdf: pdf ? pdf.base64 : "" });
       if (!res.ok) { this.disabled = false; UI.toast(res.error === "no_email" ? "אין כתובת מייל" : "השליחה נכשלה" + (res.message ? ": " + res.message : ""), true); return; }
       m.close();
       UI.toast(res.demo ? "במצב הדגמה המייל לא נשלח באמת" : "המייל נשלח ל-" + res.to);
@@ -1396,7 +1416,7 @@
   function summaryView(id) {
     var sm = C.byId(App.db.summaries, id); if (!sm) return;
     var s = C.byId(App.db.sessions, sm.sessionId) || {}, link = UI.safeUrl(sm.docUrl || sm.sourceUrl);
-    var part = function (title, txt) { return txt ? h`<h4 class="small muted" style="margin-top:12px">${title}</h4><div class="pre">${txt}</div>` : ""; };
+    var part = function (title, txt) { return txt ? h`<h4 class="small muted" style="margin-top:12px">${title}</h4><div class="pre">${raw(EmailTemplates.rich(txt))}</div>` : ""; };
     UI.modal({ title: "סיכום פגישה - " + App.clientName(sm.clientId) + " · " + C.fmtDate(s.date || sm.date), wide: true,
       body: h`${part("נקודות שעלו", sm.points)}${part("החלטות", sm.decisions)}${part("שיעורי בית", sm.homework)}${part("סיכום מלא", sm.text)}`,
       foot: h`${link ? h`<a class="btn btn-outline" href="${link}" target="_blank" rel="noopener">מסמך ב-Drive</a>` : ""}<button class="btn btn-ghost" data-close>סגירה</button>` });

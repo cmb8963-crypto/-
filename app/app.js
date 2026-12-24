@@ -266,6 +266,9 @@ var App = (function () {
       <div class="card" id="setGeneral"><div class="card-title"><h3>פרטים כלליים ומיילים</h3></div>
         <div class="form-grid">
           <label class="field"><span>שם המאמן (חתימה במיילים)</span><input type="text" name="coachName" value="${st.coachName}"></label>
+          <label class="field"><span>תואר (מתחת לשם, בסיכומים)</span><input type="text" name="coachTitle" value="${st.coachTitle}"></label>
+          <label class="field"><span>טלפון שיופיע בסיכומים</span><input type="tel" name="coachPhone" value="${st.coachPhone}" class="ltr"></label>
+          <label class="field"><span>מייל שיופיע בסיכומים</span><input type="email" name="coachEmail" value="${st.coachEmail}" class="ltr"></label>
           <label class="field"><span>שם העסק</span><input type="text" name="businessName" value="${st.businessName}"></label>
           <label class="field span-2"><span>כתובת האתר</span><input type="url" name="siteUrl" value="${st.siteUrl}" class="ltr"></label>
           <label class="field"><span>שם העוזר האישי</span><input type="text" name="assistantName" value="${st.assistantName || "צפוני"}"></label>

@@ -159,3 +159,6 @@
 .tz-drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
 .tz-drawer .alist { gap: 6px; }
 @media (max-width: 860px) { .tz { grid-template-columns: 1fr; } .tz-side { position: static; order: -1; } .tz-name { font-size: 28px; } }
+.pdf-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
+.pdf-pages img { width: 100%; max-width: 520px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+.sum-tools { position: sticky; top: -20px; z-index: 2; background: var(--card); padding: 8px 0; }

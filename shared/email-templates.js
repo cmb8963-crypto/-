@@ -65,25 +65,96 @@ var EmailTemplates = (function () {
     return '<ul style="margin:0 0 12px;padding:0 20px 0 0;font-family:' + FONT + ';font-size:15px;line-height:1.8;color:' + C.ink + ';">' +
       items.map(function (i) { return '<li style="margin-bottom:4px;">' + i + '</li>'; }).join("") + '</ul>';
   }
-  // Free text -> structured list: plain lines become bold topics, lines that
-  // start with "-", "*" or "•" become sub-items under the previous topic.
-  function structured(text) {
-    var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.replace(/\s+$/, ""); }).filter(function (l) { return l.trim(); });
-    if (!lines.length) return "";
-    var html = "", open = false;
-    lines.forEach(function (l) {
-      var sub = /^\s*[-*•·]\s*/.test(l);
-      var txt = esc(l.replace(/^\s*[-*•·]\s*/, "").replace(/^\s*\d+[.)]\s*/, ""));
-      if (sub) {
-        if (!open) { html += '<ul style="margin:2px 0 10px;padding:0 22px 0 0;color:' + C.ink + ';">'; open = true; }
-        html += '<li style="margin-bottom:3px;font-size:14.5px;line-height:1.7;">' + txt + '</li>';
-      } else {
-        if (open) { html += '</ul>'; open = false; }
-        html += '<div style="margin:10px 0 4px;font-weight:700;font-size:15.5px;color:' + C.ink + ';">' + txt + '</div>';
-      }
+  // ---- free text -> blocks. Plain lines stay plain; **words** marked by the coach are bold;
+  // a short line above a list (or ending with ":", or starting with #) is a sub-heading;
+  // lines that start with "-", "*" or "•" are list items.
+  function runs(line) {
+    var out = [];
+    String(line).split(/\*\*/).forEach(function (t, i, all) {
+      if (t) out.push({ text: t, bold: i % 2 === 1 && i < all.length - 1 });
     });
-    if (open) html += '</ul>';
-    return '<div style="font-family:' + FONT + ';">' + html + '</div>';
+    return out;
+  }
+  function plain(text) { return String(text == null ? "" : text).replace(/\*\*/g, ""); }
+  function rich(text) {
+    return String(text == null ? "" : text).split(/\r?\n/).map(function (l) {
+      return runs(l).map(function (r) { return r.bold ? "<strong>" + esc(r.text) + "</strong>" : esc(r.text); }).join("");
+    }).join("\n");
+  }
+  var BULLET = /^\s*(?:[-•·]|\*(?!\*))\s*/;
+  function blocks(text) {
+    var lines = String(text || "").split(/\r?\n/).map(function (l) { return l.trim(); }).filter(function (l) { return plain(l).trim(); });
+    return lines.map(function (l, i) {
+      if (BULLET.test(l)) return { type: "li", runs: runs(l.replace(BULLET, "")) };
+      var hash = /^#{1,6}\s+/.test(l), whole = /^\*\*[^*]+\*\*:?$/.test(l);
+      var txt = plain(l.replace(/^#{1,6}\s+/, "")).trim();
+      var beforeList = i + 1 < lines.length && BULLET.test(lines[i + 1]);
+      if (hash || (txt.length <= 60 && (whole || /:$/.test(txt) || (beforeList && !/[.,;!]$/.test(txt)))))
+        return { type: "h", runs: [{ text: txt.replace(/^\d+[.)]\s*/, "").replace(/\s*:$/, "") }] };
+      return { type: "p", runs: runs(l) };
+    });
+  }
+  // Opening lines that only repeat "meeting summary - client name" / the date are not part of the summary itself.
+  function dropOpening(text, clientName) {
+    var lines = String(text || "").split(/\r?\n/), names = String(clientName || "").trim().split(/\s+/).filter(function (w) { return w.length > 1; });
+    function repeats(l) {
+      var t = plain(l).replace(/^#+\s*/, "").trim(), m;
+      if (!t) return true;
+      if (/^תאריך(\s+הפגישה)?\s*:?\s*[\d./-]+$/.test(t)) return true;
+      if (/^פגיש(ה|ות)\s*(מס['׳]?\s*)?\d+(\s*[-–]\s*\d+)?\s*(\|\s*תאריך.{0,45})?$/.test(t)) return true;
+      if (!(m = /^סיכום\s+ה?פגישה(\s+שלנו)?(\s*(מס['׳]?\s*)?\d+)?\s*[-–|:]?\s*(.*)$/.exec(t))) return false;
+      var rest = m[4].replace(/\d{1,2}[./]\d{1,2}[./]\d{2,4}/g, "").split(/[\s\-–|,]+/).filter(Boolean);
+      return rest.every(function (w) { return names.indexOf(w) !== -1; });
+    }
+    while (lines.length && repeats(lines[0])) lines.shift();
+    return lines.join("\n");
+  }
+  // The one structure behind the e-mail, its preview and the PDF:
+  // { title, main: blocks, homework: blocks, homeworkApart: true when it deserves its own page }
+  function summaryDoc(sm, clientName) {
+    var text = dropOpening(sm.points || sm.text || "", clientName), homework = String(sm.homework || "");
+    if (!homework.trim()) {        // a full pasted summary may hold the homework at its end
+      var lines = text.split(/\r?\n/), at = -1;
+      lines.forEach(function (l, i) { if (i && /^שיעורי[ -]בית$/.test(plain(l).replace(/^[#\d.)\s]+/, "").replace(/:\s*$/, "").trim())) at = i; });
+      if (at > 0) { homework = lines.slice(at + 1).join("\n"); text = lines.slice(0, at).join("\n"); }
+    }
+    var main = blocks(text), title = "";
+    var first = main[0] && main[0].runs.map(function (r) { return r.text; }).join("");
+    if (main.length > 1 && main[1].type !== "li" && (main[0].type === "h" || (main[0].type === "p" && first.length <= 60 && !/[.,;:!]$/.test(first)))) { title = first; main.shift(); }
+    var dec = blocks(sm.decisions);
+    if (dec.length) main = main.concat([{ type: "h", runs: [{ text: "מה הוחלט" }] }], dec);
+    var hw = blocks(homework);
+    var size = hw.reduce(function (n, b) { return n + b.runs.reduce(function (k, r) { return k + r.text.length; }, 0); }, 0);
+    return { title: title, main: main, homework: hw, homeworkApart: hw.length > 2 || size > 240 };
+  }
+  var SFONT = "Assistant, Heebo, Arial, sans-serif";
+  function blocksHtml(list) {
+    return list.map(function (b) {
+      var t = b.runs.map(function (r) { return r.bold ? '<strong style="font-weight:600;color:#14202F;">' + esc(r.text) + '</strong>' : esc(r.text); }).join("");
+      if (b.type === "h") return '<div style="margin:20px 0 4px;font-family:' + SFONT + ';font-weight:400;font-size:18.5px;line-height:1.35;color:' + C.goldDeep + ';">' + t + '</div>';
+      if (b.type === "li") return '<table role="presentation" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="margin:0 0 7px;"><tr><td valign="top" style="width:18px;font-size:17px;line-height:1.7;color:' + C.gold + ';">&bull;</td>' +
+        '<td style="font-family:' + SFONT + ';font-size:16.5px;line-height:1.7;color:#2b2b2b;text-align:right;">' + t + '</td></tr></table>';
+      return '<p style="margin:0 0 11px;font-family:' + SFONT + ';font-weight:400;font-size:16.5px;line-height:1.75;color:#2b2b2b;">' + t + '</p>';
+    }).join("");
+  }
+  function structured(text) { return blocksHtml(blocks(text)); }
+  // the summary e-mail follows the coach's letterhead: logo, name, clean page, contact line
+  function letterLayout(st, preheader, body) {
+    var site = String(st.siteUrl || "").replace(/\/$/, ""), host = site.replace(/^https?:\/\//, "");
+    var contact = [st.coachPhone, st.coachEmail, host].filter(Boolean).map(function (v) { return '<span dir="ltr">' + esc(v) + '</span>'; }).join(' &nbsp;|&nbsp; ');
+    return '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600&display=swap" rel="stylesheet"><title>סיכום פגישה</title></head>' +
+      '<body style="margin:0;padding:0;background:#eef0f1;direction:rtl;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;">' + esc(preheader) + '</div>' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef0f1;"><tr><td align="center" style="padding:24px 10px;">' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="max-width:640px;background:#ffffff;">' +
+      '<tr><td style="padding:24px 28px 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="border-bottom:1px solid #dfe3e4;"><tr>' +
+      (site ? '<td width="76" style="padding-bottom:14px;"><img src="' + esc(site) + '/assets/logo-mark.png" width="62" height="62" alt="" style="display:block;border:0;"></td>' : '') +
+      '<td style="padding-bottom:14px;text-align:right;font-family:' + SFONT + ';"><div style="font-size:23px;font-weight:600;line-height:1.25;color:#14202F;">' + esc(st.coachName || "") + '</div>' +
+      '<div style="font-size:15px;color:#56646b;">' + esc(st.coachTitle || "") + '</div></td></tr></table></td></tr>' +
+      '<tr><td style="padding:22px 28px 10px;text-align:right;">' + body + '</td></tr>' +
+      '<tr><td style="padding:10px 28px 24px;"><div style="border-top:1px solid #14202F;padding-top:12px;text-align:center;font-family:' + SFONT + ';font-size:14px;line-height:1.7;color:#14202F;">' +
+      '<strong style="font-weight:600;">בהירות &bull; מיקוד &bull; התקדמות</strong><br>' + contact + '</div></td></tr>' +
+      '</table></td></tr></table></body></html>';
   }
   function box(inner, bg) {
     return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0;"><tr><td style="background:' +
@@ -278,22 +349,13 @@ var EmailTemplates = (function () {
 
   // 5. Session summary
   T.summary = function (x) {
-    var s = x.session || {}, sm = x.summary || {}, a = x.account;
-    var pkg = a && a.currentPackage;
-    var body = para("שלום " + esc(firstName(x.client)) + ",") +
-      para("תודה על הפגישה" + (s.date ? " ב" + esc(when(s.date)) : "") + ". הנה הסיכום שלה:") +
-      (sm.points ? heading("נקודות שעלו בפגישה") + structured(sm.points) : "") +
-      (sm.text && !sm.points ? heading("סיכום") + structured(sm.text) : "") +
-      (sm.decisions ? heading("החלטות שהתקבלו") + structured(sm.decisions) : "") +
-      (sm.recordingUrl ? button("להקלטת הפגישה", sm.recordingUrl) : "") +
-      (sm.homework ? heading("שיעורי בית") + box(structured(sm.homework), "#FFFDF8") : "") +
-      (a ? heading("מצב התהליך") + kvTable([
-        ["פגישות שהתקיימו", String(a.heldCount)],
-        pkg ? ["נשאר זיכוי בסל", Core.round2(pkg.remaining) + " מתוך " + Core.round2(pkg.units) + " " + (pkg.unitType === "hour" ? "שעות" : "פגישות") + " (" + money(pkg.credit) + ")"] : ["הפגישה הבאה", a.nextSession ? esc(when(a.nextSession.date)) : "עדיין לא נקבעה"]
-      ]) + (pkg ? progress(pkg.used, pkg.units) : "") : "") +
-      (a && a.nextSession ? para('<br>הפגישה הבאה: <strong>' + esc(when(a.nextSession.date)) + '</strong>')
-        : x.portalUrl ? button("קביעת הפגישה הבאה", x.bookingUrl || x.portalUrl) : para("לקביעת הפגישה הבאה - אפשר פשוט להשיב למייל הזה."));
-    return { subject: "סיכום הפגישה" + (s.date ? " - " + Core.fmtDate(s.date) : ""), html: layout(x.st, "סיכום, החלטות ושיעורי בית", "סיכום הפגישה שלנו", body) };
+    var s = x.session || {}, sm = x.summary || {}, d = summaryDoc(sm, x.client && x.client.name);
+    function title(t) { return '<h1 style="margin:0 0 12px;font-family:' + SFONT + ';font-size:24px;font-weight:600;line-height:1.3;color:#14202F;">' + esc(t) + '</h1>'; }
+    var body = (d.title ? title(d.title) : "") + blocksHtml(d.main) +
+      (!d.homework.length ? "" : d.homeworkApart ? '<div style="width:90px;border-top:2px solid ' + C.gold + ';margin:28px 0 22px;font-size:0;line-height:0;">&nbsp;</div>' + title("שיעורי בית") + blocksHtml(d.homework)
+        : blocksHtml([{ type: "h", runs: [{ text: "שיעורי בית" }] }].concat(d.homework))) +
+      (sm.recordingUrl ? button("להקלטת הפגישה", sm.recordingUrl) : "");
+    return { subject: "סיכום הפגישה" + (s.date ? " - " + Core.fmtDate(s.date) : ""), html: letterLayout(x.st, d.title || "סיכום הפגישה", body) };
   };
 
   // 6. Session invitation / confirmation
@@ -329,6 +391,6 @@ var EmailTemplates = (function () {
     return T[type](ctx);
   }
 
-  return { TYPES: TYPES, render: render, structured: structured };
+  return { TYPES: TYPES, render: render, structured: structured, summaryDoc: summaryDoc, rich: rich, plain: plain };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = EmailTemplates;
