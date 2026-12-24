@@ -498,13 +498,25 @@
   };
 
   function tabSummaries(c, a) {
-    var sums = (App.db.summaries || []).filter(function (s) { return s.clientId === c.id; })
+    var all = (App.db.summaries || []).filter(function (s) { return s.clientId === c.id; });
+    var files = all.filter(function (s) { return s.kind === "file" || s.kind === "doc"; })
+      .sort(function (x, y) { return String(y.date || "").localeCompare(String(x.date || "")) || String(x.title).localeCompare(String(y.title), "he"); });
+    var sums = all.filter(function (s) { return files.indexOf(s) === -1; })
       .sort(function (x, y) { return String(y.date || "").localeCompare(String(x.date || "")); });
-    var heldNoSum = a.sessions.filter(function (s) { return s.status === "held" && !sums.some(function (x) { return x.sessionId === s.id; }); }).slice(-5).reverse();
+    var heldNoSum = a.sessions.filter(function (s) { return s.status === "held" && !sums.some(function (x) { return x.sessionId === s.id || (C.bool(x.imported) && String(x.date).slice(0, 10) === String(s.date).slice(0, 10)); }); }).slice(-5).reverse();
     return h`${heldNoSum.length ? h`<div class="card"><div class="card-title"><h3>פגישות ללא סיכום</h3></div><div class="alist">${heldNoSum.map(function (s) {
         return h`<div class="aitem"><span class="who">${UI.when(s.date)}</span><span class="acts"><button class="btn btn-primary btn-xs" data-act="summary" data-session="${s.id}">+ כתיבת סיכום</button></span></div>`;
       })}</div></div>` : ""}
+    ${files.length ? h`<div class="card" style="margin-bottom:12px"><div class="card-title"><h3>מסמכים וקבצים (${files.length})</h3></div><div class="alist">${files.map(function (f) {
+        return h`<div class="aitem"><span class="who">${f.title}</span><span class="when">${f.date ? C.fmtDate(f.date) : ""}</span><span class="acts">${UI.safeUrl(f.sourceUrl) ? h`<a class="btn btn-ghost btn-xs" href="${UI.safeUrl(f.sourceUrl)}" target="_blank" rel="noopener">פתיחה ב-Drive</a>` : ""}</span></div>
+          ${f.text ? h`<details style="margin:4px 0 10px"><summary class="small">קריאת המסמך</summary><div class="pre small" style="margin-top:6px">${f.text}</div></details>` : ""}`;
+      })}</div></div>` : ""}
     <div class="section">${sums.length ? sums.map(function (sm) {
+      if (C.bool(sm.imported) && !sm.docId) return h`<div class="card" style="margin-bottom:12px"><div class="card-title"><h3>${sm.date ? C.fmtDate(sm.date) : "סיכום"}</h3>
+        <div class="row"><span class="badge">פרטי</span><span class="badge info">מהארכיון</span>
+        ${UI.safeUrl(sm.sourceUrl) ? h`<a class="btn btn-ghost btn-xs" href="${UI.safeUrl(sm.sourceUrl)}" target="_blank" rel="noopener">מסמך ב-Drive</a>` : ""}</div></div>
+        <div class="small muted">${sm.title}</div>
+        <details style="margin-top:10px"><summary class="small">קריאת הסיכום</summary><div class="pre small" style="margin-top:6px">${sm.text}</div></details></div>`;
       var s = C.byId(App.db.sessions, sm.sessionId) || {};
       return h`<div class="card" style="margin-bottom:12px"><div class="card-title"><h3>${UI.when(s.date || sm.date)}</h3>
         <div class="row">${C.bool(sm.shared) ? h`<span class="badge good">משותף עם הלקוח</span>` : h`<span class="badge">פרטי</span>`}${sm.sentAt ? h`<span class="badge info">נשלח ${C.fmtDate(sm.sentAt)}</span>` : ""}

@@ -39,7 +39,7 @@
     return (App.db.summaries || []).filter(function (m) { return m.sessionId === sess.id; })[0] || null;
   }
   function lastSummary(clientId, beforeDate) {
-    return (App.db.summaries || []).filter(function (m) { return m.clientId === clientId && (!beforeDate || String(m.date || "") < String(beforeDate)); })
+    return (App.db.summaries || []).filter(function (m) { return m.clientId === clientId && m.kind !== "file" && m.kind !== "doc" && (!beforeDate || String(m.date || "") < String(beforeDate)); })
       .sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); })[0] || null;
   }
   function openTasks(clientId) {
@@ -137,7 +137,8 @@
   // ---------------------------------------------------------------- pre-meeting brief
   function brief(s, c) {
     var prev = lastHeldBefore(s), sm = summaryOf(prev) || lastSummary(s.clientId, s.date);
-    var talked = sm ? lines(sm.points || sm.text, 4) : [];
+    // archive documents open with a title and date lines - skip those
+    var talked = sm ? lines(sm.points || (C.bool(sm.imported) ? String(sm.text || "").split(/\r?\n/).filter(function (l) { return !/^\s*(סיכום פגיש|תאריך|נשלח|פגישה מס|פגישות \d|שם|לקוח|לכבוד|בס"ד)/.test(l); }).join("\n") : sm.text), 4) : [];
     var decided = sm ? lines(sm.decisions, 3) : [];
     var hw = sm ? lines(sm.homework, 4) : [];
     var tasks = openTasks(s.clientId);
@@ -162,7 +163,7 @@
     if (!c) return "";
     var tasks = (App.db.tasks || []).filter(function (t) { return t.clientId === c.id; })
       .sort(function (x, y) { return (C.bool(x.done) - C.bool(y.done)) || String(y.createdAt || "").localeCompare(String(x.createdAt || "")); }).slice(0, 8);
-    var sums = (App.db.summaries || []).filter(function (m) { return m.clientId === c.id; })
+    var sums = (App.db.summaries || []).filter(function (m) { return m.clientId === c.id && m.kind !== "file" && m.kind !== "doc"; })
       .sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); }).slice(0, 5);
     var held = (App.db.sessions || []).filter(function (x) { return x.clientId === c.id && x.status === "held"; }).length;
     var a = App.accounts()[c.id];

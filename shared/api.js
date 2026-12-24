@@ -171,6 +171,9 @@ var DemoBackend = (function () {
         var rows = upsert(d, req.table, Array.isArray(req.rows) ? req.rows : [req.row]);
         if (req.table === "sessions") rows.forEach(function (s) { if ((s.addToCalendar === true || s.addToCalendar === "true") && !s.calendarEventId) { s.calendarEventId = "demo_ev_" + s.id; s.addToCalendar = ""; } });
         save(d); return ok({ rows: rows });
+      case "importSummaries":
+        var imp = upsert(d, "summaries", (req.rows || []).map(function (x) { return Object.assign({ text: x.kind === "file" ? "" : "טקסט לדוגמה" }, x, { imported: "true", shared: "false" }); }));
+        save(d); return ok({ rows: imp, failed: [] });
       case "remove":
         var ids = Array.isArray(req.ids) ? req.ids : [req.id];
         d[req.table] = (d[req.table] || []).filter(function (r) { return ids.indexOf(r.id) === -1; });

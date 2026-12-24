@@ -392,6 +392,7 @@ var App = (function () {
     rd.onload = function () {
       var d;
       try { d = JSON.parse(rd.result); } catch (e) { UI.toast("הקובץ אינו קובץ ייבוא תקין", true); return; }
+      if (d && d.kind === "summaries-import" && Array.isArray(d.items)) { importSummaries(d); return; }
       if (!d || d.kind !== "history-import" || !Array.isArray(d.sessions)) { UI.toast("הקובץ אינו קובץ ייבוא תקין", true); return; }
       var newClients = (d.clients || []).filter(function (c) { return c && c.id && c.name; });
       var patches = (d.patchClients || []).filter(function (p) { return p && p.id && client(p.id); });
@@ -429,6 +430,45 @@ var App = (function () {
     };
     rd.readAsText(f);
   };
+  // ---- import of old Drive summaries: the file holds only links and matching; the server reads the text
+  function importSummaries(d) {
+    var newClients = (d.clients || []).filter(function (c) { return c && c.id && c.name && !client(c.id); });
+    var renames = (d.renames || []).filter(function (r) { var c = r && client(r.id); return c && r.name && c.name !== r.name; });
+    var known = {}; newClients.concat(state.db.clients || []).forEach(function (c) { known[c.id] = c.name; });
+    var items = d.items.filter(function (x) { return x && x.id && known[x.clientId]; });
+    var bad = d.items.length - items.length;
+    var done = items.filter(function (x) { return C.byId(state.db.summaries, x.id); }).length;
+    var per = {}; items.forEach(function (x) { var p = per[x.clientId] = per[x.clientId] || { meeting: 0, doc: 0, file: 0 }; p[x.kind] = (p[x.kind] || 0) + 1; });
+    var tot = function (k) { return items.filter(function (x) { return x.kind === k; }).length; };
+    var m = UI.modal({ title: "ייבוא סיכומים - בדיקה לפני שמירה", wide: true,
+      body: h`<p><b>${tot("meeting")}</b> סיכומי פגישות · <b>${tot("doc")}</b> מסמכים · <b>${tot("file")}</b> קבצים מצורפים · <b>${newClients.length}</b> לקוחות חדשים (לא פעילים)</p>
+        <p class="small muted">הכול נכנס כפרטי - לקוחות לא רואים כלום. פגישות, שעות וחיובים לא משתנים, והמסמכים המקוריים ב-Drive לא משתנים.</p>
+        ${renames.map(function (r) { return h`<p class="small">שינוי שם: ${client(r.id).name} ← <b>${r.name}</b></p>`; })}
+        ${done ? h`<p class="small" style="color:var(--warn)">${done} כבר יובאו בעבר - הם יתעדכנו ולא ייכפלו.</p>` : ""}
+        ${bad ? h`<p class="small" style="color:var(--bad)">${bad} פריטים בלי לקוח מתאים יידלגו.</p>` : ""}
+        <div class="table-wrap" style="max-height:45vh;overflow:auto"><table class="t"><thead><tr><th>לקוח</th><th class="n">סיכומים</th><th class="n">מסמכים</th><th class="n">קבצים</th></tr></thead><tbody>
+        ${Object.keys(per).sort(function (a, b) { return known[a].localeCompare(known[b], "he"); }).map(function (id) { return h`<tr><td>${known[id]}</td><td class="n">${per[id].meeting}</td><td class="n">${per[id].doc}</td><td class="n">${per[id].file}</td></tr>`; })}
+        </tbody></table></div><p data-prog role="status"></p>`,
+      foot: h`<button class="btn btn-primary" data-ok>אישור וייבוא</button><button class="btn btn-outline" data-close>ביטול</button>` });
+    m.$("[data-ok]").addEventListener("click", async function () {
+      var btn = this; btn.disabled = true;
+      var prog = m.$("[data-prog]"), failed = [], n = 0;
+      var rows = newClients.map(function (c) { return Object.assign({}, c, { status: "inactive" }); }).concat(renames.map(function (r) { return { id: r.id, name: r.name }; }));
+      if (rows.length && !(await save("clients", rows, { toast: false, silent: true }))) { btn.disabled = false; return; }
+      for (var i = 0; i < items.length; i += 10) {
+        prog.textContent = "מייבא " + Math.min(i + 10, items.length) + " מתוך " + items.length + "... נא לא לסגור את החלון";
+        var r;
+        try { r = await call("importSummaries", { rows: items.slice(i, i + 10) }); } catch (e) { r = { ok: false }; }
+        if (!r.ok) {
+          prog.textContent = "הייבוא נעצר אחרי " + n + " פריטים. " + (r.error === "unknown_action" ? "צריך קודם לעדכן את השרת (Apps Script)." : "אפשר ללחוץ שוב - מה שנכנס לא ייכפל.");
+          btn.disabled = false; return;
+        }
+        n += r.rows.length; failed = failed.concat(r.failed || []);
+      }
+      await reload();
+      UI.setHtml(prog, h`<b>יובאו ${n} פריטים.</b> ${failed.length ? h`<span style="color:var(--bad)">${failed.length} לא נכנסו: ${failed.map(function (f) { return f.title; }).join(", ")}</span>` : ""}`);
+    });
+  }
   Actions.importLegacy = async function (t) {
     var url = UI.$("#legacyUrl").value;
     var m = url.match(/\/d\/([A-Za-z0-9_-]{20,})/) || url.match(/^([A-Za-z0-9_-]{20,})$/);

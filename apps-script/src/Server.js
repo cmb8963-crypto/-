@@ -516,6 +516,34 @@ var ADMIN_ACTIONS = {
     });
   },
 
+  // Old Drive documents -> rows in "summaries". The text is read here, inside the
+  // owner's account. The original document is only ever read: its id is kept in
+  // sourceDocId (never docId, which archiveSummary() clears and rewrites), and rows
+  // are always private. Safe to repeat: the same id updates, it never duplicates.
+  importSummaries: function (req) {
+    var items = (Array.isArray(req.rows) ? req.rows : []).slice(0, 15), failed = [];
+    var rows = [];
+    items.forEach(function (x) {
+      if (!x || !/^imp_[A-Za-z0-9_-]+$/.test(x.id || "") || !x.clientId) { failed.push({ title: x && x.title, reason: "bad_row" }); return; }
+      var text = "";
+      if (x.kind !== "file") {
+        try { text = DocumentApp.openById(String(x.sourceDocId)).getBody().getText(); }
+        catch (e) { failed.push({ title: x.title, reason: String(e.message || e) }); return; }
+        text = text.replace(/\n{3,}/g, "\n\n").trim();
+        if (text.length > 45000) text = text.slice(0, 45000) + "\n...";   // a sheet cell holds 50,000 characters
+      }
+      rows.push({ id: x.id, clientId: x.clientId, sessionId: x.sessionId || "", date: x.date || "", title: x.title || "",
+        kind: x.kind || "meeting", text: text, sourceDocId: x.sourceDocId || "", sourceUrl: x.sourceUrl || "", imported: "true", shared: "false" });
+    });
+    return withLock(function () {
+      var known = {}; readTable("clients").forEach(function (c) { known[c.id] = true; });
+      rows = rows.filter(function (r) { if (known[r.clientId]) return true; failed.push({ title: r.title, reason: "no_client" }); return false; });
+      var saved = rows.length ? upsertRows("summaries", rows).map(publicRow) : [];
+      audit("admin", "import summaries", saved.length + " rows, " + failed.length + " failed");
+      return { ok: true, rows: saved, failed: failed };
+    });
+  },
+
   remove: function (req) {
     if (WRITABLE.indexOf(req.table) === -1) return { ok: false, error: "table" };
     var ids = Array.isArray(req.ids) ? req.ids : [req.id];
