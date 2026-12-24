@@ -863,7 +863,8 @@ var Core = (function () {
 
   // ---------------------------------------------------------------- misc
   function nameTokens(name) {
-    return String(name || "").replace(/[-–(),.'"]/g, " ").split(/\s+/)
+    // "בני ברק" in a card name only tells two clients apart - calendar titles rarely include it
+    return String(name || "").replace(/בני[ -]ברק/g, " ").replace(/[-–(),.'"]/g, " ").split(/\s+/)
       .filter(function (w) { return w.length >= 2 && ["זוגי", "בחור", "הרצאה"].indexOf(w) === -1; });
   }
   // Hebrew spelling variants count as the same word: "וורצברגר" = "ורצברגר", "יי" = "י".
