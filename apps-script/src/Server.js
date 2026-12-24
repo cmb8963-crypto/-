@@ -862,6 +862,16 @@ function shareWith(file, clientId) {
   if (!c || !c.email) return false;
   try { file.addViewer(String(c.email).trim()); return true; } catch (e) { return false; }
 }
+// One line of a summary: the words marked **like this** become bold.
+function appendMarked(body, line) {
+  var parts = String(line).split("**"), p = body.appendParagraph(parts.join("")), t = p.editAsText(), at = 0;
+  if (!parts.join("")) return;
+  t.setBold(false);
+  parts.forEach(function (x, i) {
+    if (x && i % 2 === 1 && i < parts.length - 1) t.setBold(at, at + x.length - 1, true);
+    at += x.length;
+  });
+}
 // Keep a Google Doc copy of every summary inside the client's Drive folder.
 function archiveSummary(s) {
   try {
@@ -882,7 +892,7 @@ function archiveSummary(s) {
       .forEach(function (sec) {
         if (!sec[1]) return;
         body.appendParagraph(sec[0]).setHeading(DocumentApp.ParagraphHeading.HEADING2);
-        String(sec[1]).split(/\r?\n/).forEach(function (l) { body.appendParagraph(l); });
+        String(sec[1]).split(/\r?\n/).forEach(function (l) { appendMarked(body, l); });
       });
     if (s.recordingUrl) body.appendParagraph("הקלטה: " + s.recordingUrl);
     doc.saveAndClose();
@@ -937,8 +947,15 @@ function sendTemplate(template, clientId, opts) {
   var r = buildEmail(template, clientId, opts);
   if (!r.to) return { ok: false, error: "no_email" };
   var st = Core.settingsOf(loadDb());
-  MailApp.sendEmail({ to: r.to, subject: opts.subject || r.subject, htmlBody: r.html, name: st.coachName || "",
-    body: "לצפייה בהודעה יש לפתוח אותה בתצוגת HTML." });
+  var mail = { to: r.to, subject: opts.subject || r.subject, htmlBody: r.html, name: st.coachName || "",
+    body: "לצפייה בהודעה יש לפתוח אותה בתצוגת HTML." };
+  // the summary on the letterhead, drawn by the admin app
+  if (template === "summary" && opts.pdf) {
+    var pdf = Utilities.base64Decode(String(opts.pdf));
+    if (pdf.length > 15 * 1024 * 1024) throw new Error("קובץ ה-PDF גדול מדי");
+    mail.attachments = [Utilities.newBlob(pdf, "application/pdf", r.subject.replace(/[\\/:*?"<>|]/g, "_") + ".pdf")];
+  }
+  MailApp.sendEmail(mail);
   var logId = Core.uid("em"), kept = saveEmailBody(logId, r.html);
   upsertRows("email_log", [{ id: logId, clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.intro || opts.note || "").slice(0, 2000), hasBody: kept ? "true" : "" }]);
   if (template === "summary" && opts.sessionId) {

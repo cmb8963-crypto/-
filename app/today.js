@@ -47,7 +47,7 @@
   }
   // first lines of a summary field, as a short list
   function lines(txt, max) {
-    return String(txt || "").split(/\r?\n/).map(function (l) { return l.replace(/^[\s•*\-–·\d.)]+/, "").trim(); }).filter(Boolean).slice(0, max || 4);
+    return EmailTemplates.plain(txt).split(/\r?\n/).map(function (l) { return l.replace(/^[\s•*\-–·\d.)]+/, "").trim(); }).filter(Boolean).slice(0, max || 4);
   }
 
   function daySessions(ymd) {

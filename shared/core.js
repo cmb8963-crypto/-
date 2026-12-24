@@ -121,6 +121,9 @@ var Core = (function () {
 
   var DEFAULT_SETTINGS = {
     coachName: "חיים מאיר ברויער",
+    coachTitle: "מאמן אישי ועסקי",  // under the name on the letterhead
+    coachPhone: "",                // contact line of the summaries (typed in the settings, never in the code)
+    coachEmail: "",
     assistantName: "צפוני",       // the meeting assistant's name (can be changed in the settings)
     businessName: "חיים מאיר ברויער - ייעוץ וליווי",
     siteUrl: "https://chaimbreuer.co.il",
