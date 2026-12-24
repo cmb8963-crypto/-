@@ -1392,6 +1392,15 @@
     });
   }
   Actions.email = function (t) { emailPreview(t.dataset.template, t.dataset.client, t.dataset.session); };
+  // read only: works without an e-mail address, and has no way to send
+  function summaryView(id) {
+    var sm = C.byId(App.db.summaries, id); if (!sm) return;
+    var s = C.byId(App.db.sessions, sm.sessionId) || {}, link = UI.safeUrl(sm.docUrl || sm.sourceUrl);
+    var part = function (title, txt) { return txt ? h`<h4 class="small muted" style="margin-top:12px">${title}</h4><div class="pre">${txt}</div>` : ""; };
+    UI.modal({ title: "סיכום פגישה - " + App.clientName(sm.clientId) + " · " + C.fmtDate(s.date || sm.date), wide: true,
+      body: h`${part("נקודות שעלו", sm.points)}${part("החלטות", sm.decisions)}${part("שיעורי בית", sm.homework)}${part("סיכום מלא", sm.text)}`,
+      foot: h`${link ? h`<a class="btn btn-outline" href="${link}" target="_blank" rel="noopener">מסמך ב-Drive</a>` : ""}<button class="btn btn-ghost" data-close>סגירה</button>` });
+  }
   Actions.emailPick = function (t) {
     var cid = t.dataset.client;
     var sums = (App.db.summaries || []).filter(function (s) { return s.clientId === cid; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
@@ -1401,9 +1410,10 @@
       body: h`<div class="alist">${held.length ? held.map(function (s) {
         var sm = sums.filter(function (x) { return x.sessionId === s.id; })[0];
         return h`<div class="aitem"><span class="who">${UI.when(s.date)}</span>${sm ? h`<span class="badge ${sm.sentAt ? "info" : "good"}">${sm.sentAt ? "נשלח" : "יש סיכום"}</span>` : h`<span class="badge">אין סיכום</span>`}
-          <span class="acts">${sm ? h`<button class="btn btn-primary btn-xs" data-pick-send="${s.id}">תצוגה ושליחה</button>` : ""}<button class="btn btn-outline btn-xs" data-pick-edit="${s.id}">${sm ? "עריכה" : "כתיבת סיכום"}</button></span></div>`;
+          <span class="acts">${sm ? h`<button class="btn btn-primary btn-xs" data-pick-view="${sm.id}">👁 תצוגה</button><button class="btn btn-outline btn-xs" data-pick-send="${s.id}">✉ שליחה</button>` : ""}<button class="btn btn-outline btn-xs" data-pick-edit="${s.id}">${sm ? "עריכה" : "כתיבת סיכום"}</button></span></div>`;
       }) : h`<div class="empty">אין פגישות שהתקיימו</div>`}</div>`
     });
+    UI.$$("[data-pick-view]", m.el).forEach(function (b) { b.addEventListener("click", function () { summaryView(b.dataset.pickView); }); });
     UI.$$("[data-pick-send]", m.el).forEach(function (b) { b.addEventListener("click", function () { m.close(); emailPreview("summary", cid, b.dataset.pickSend); }); });
     UI.$$("[data-pick-edit]", m.el).forEach(function (b) { b.addEventListener("click", function () { m.close(); summaryForm(b.dataset.pickEdit); }); });
   };
