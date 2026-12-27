@@ -144,7 +144,10 @@ var App = (function () {
   var idleTimer;
   function bumpIdle() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(function () { if (token) logout("התנתקת אוטומטית לאחר חוסר פעילות"); }, 30 * 60e3);
+    idleTimer = setTimeout(function () {
+      if (Recorder.busy()) { bumpIdle(); return; }   // never sign out in the middle of a recorded meeting
+      if (token) logout("התנתקת אוטומטית לאחר חוסר פעילות");
+    }, 30 * 60e3);
   }
   ["click", "keydown", "mousemove", "touchstart"].forEach(function (ev) { document.addEventListener(ev, bumpIdle, { passive: true }); });
 
@@ -233,7 +236,7 @@ var App = (function () {
     if (row && !e.target.closest("button,a,input,select,label")) location.hash = row.dataset.href;
   });
 
-  Actions.logout = function () { logout(""); };
+  Actions.logout = function () { if (Recorder.busy()) { UI.toast("יש הקלטה פעילה. קודם לסיים ולשמור אותה.", true); return; } logout(""); };
   Actions.exitDemo = function () { Api.exitDemo(); location.href = "./"; };
   Actions.reload = async function () { await reload(); UI.toast("הנתונים עודכנו"); };
 

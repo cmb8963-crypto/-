@@ -1403,7 +1403,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = EmailTempl
  */
 
 var TABLES = ["clients", "packages", "sessions", "charges", "payments", "summaries", "tasks", "expenses",
-  "settings", "messages", "bookings", "family_tx", "family_categories", "family_rules", "loans", "email_log", "audit"];
+  "settings", "messages", "bookings", "family_tx", "family_categories", "family_rules", "loans", "email_log", "audit", "recordings"];
 // Tables the admin UI may write through the generic upsert/remove actions.
 var WRITABLE = ["clients", "packages", "sessions", "charges", "payments", "summaries", "tasks", "expenses",
   "settings", "messages", "bookings", "family_tx", "family_categories", "family_rules", "loans"];
@@ -1954,6 +1954,31 @@ var ADMIN_ACTIONS = {
     var f = saveUpload(req.clientId, req.file, req.folder || "הקלטות וסיכומים", !!req.shareWithClient);
     audit("admin", "upload", f.name);
     return { ok: true, file: f };
+  },
+
+  // One part of a meeting recording -> the client's Drive folder + a private row in "recordings".
+  // That table is not in WRITABLE and is never part of a client's view or e-mail. The meeting itself
+  // is not touched. Safe to repeat: a part that was already saved is returned as it is.
+  saveRecording: function (req) {
+    var r = req.recording || {};
+    if (!/^rec[A-Za-z0-9_-]{4,80}$/.test(String(r.id || ""))) return { ok: false, error: "bad_row" };
+    var before = withLock(function () {
+      var cur = Core.byId(readTable("recordings"), r.id);
+      if (cur) return { row: cur };
+      if (!Core.byId(readTable("clients"), r.clientId)) return { error: "no_client" };
+      clientFolder(r.clientId);   // creates the folder under the lock, only the first time
+      return {};
+    });
+    if (before.error) return { ok: false, error: before.error, message: "הלקוח לא נמצא" };
+    if (before.row) return { ok: true, row: publicRow(before.row) };
+    var f = saveUpload(r.clientId, req.file, "הקלטות וסיכומים", false);
+    return withLock(function () {
+      var row = upsertRows("recordings", [{ id: r.id, clientId: r.clientId, sessionId: r.sessionId || "", part: r.part || 1, parts: r.parts || 1,
+        startedAt: r.startedAt || "", durationSec: Core.num(r.durationSec), marks: Array.isArray(r.marks) ? r.marks.map(Core.num) : [],
+        fileId: f.id, fileUrl: f.url, name: f.name, createdAt: Core.ymdhm(new Date()) }])[0];
+      audit("admin", "recording", f.id);
+      return { ok: true, row: publicRow(row) };
+    });
   },
 
   sentEmail: function (req) {

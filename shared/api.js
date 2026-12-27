@@ -181,6 +181,9 @@ var DemoBackend = (function () {
       case "syncCalendar": return ok({ added: 0, updated: 0, cancelled: 0, unmatched: 0, demo: true });
       case "uploadFile":
         return ok({ file: { id: "demo_file", url: "#demo-file", name: req.file && req.file.name } });
+      case "saveRecording":
+        var rr = upsert(d, "recordings", [Object.assign({}, req.recording, { marks: JSON.stringify(req.recording.marks || []), fileUrl: "", name: req.file.name, createdAt: C.ymdhm(new Date()) })]);
+        save(d); return ok({ row: rr[0] });
       case "sentEmail":
         return d.email_bodies && d.email_bodies[req.id] ? ok({ html: d.email_bodies[req.id] }) : { ok: false, error: "not_found" };
       case "previewEmail": case "sendEmail":

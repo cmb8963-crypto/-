@@ -58,6 +58,8 @@
   function focusOf(list, now) {
     var picked = list.filter(function (s) { return s.id === ui.focus; })[0];
     if (picked) return picked;
+    var recorded = list.filter(function (s) { return Recorder.isFor(s); })[0];
+    if (recorded) return recorded;
     return list.filter(function (s) { return s.status === "planned" && endOf(s) > now; })[0] || list[0] || null;
   }
 
@@ -91,6 +93,8 @@
         .sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); })[0];
       if (fut) nextDay = String(fut.date).slice(0, 10);
     }
+    var recording = s && Recorder.isFor(s);
+    var canRecord = s && s.status !== "cancel_late" && day === C.ymd(now) && !recording;
     var showBrief = s && (ui.briefOpen === s.id || ((soon || running) && ui.briefOpen !== "closed:" + s.id));
 
     return h`<div class="tz">
@@ -98,19 +102,22 @@
         <div class="tz-hello">${mascot(46)}<div><b>${greeting(now)}${coachFirst() ? " " + coachFirst() : ""}, ${name()} כאן.</b>
           <div class="small muted">${list.length ? (day === C.ymd(now) ? "היום יש " : "ביום הזה יש ") + list.length + (list.length === 1 ? " פגישה" : " פגישות") + "." : "אין פגישות ביום הזה."}</div></div></div>
 
-        ${s ? h`<div class="tz-card ${running ? "live" : ""}">
+        ${Recorder.pendingCard()}
+        ${s ? h`<div class="tz-card ${recording ? "recording" : running ? "live" : ""}">
           <div class="tz-head small muted">${head}</div>
           <div class="tz-name">${c.name || "—"}</div>
           <div class="tz-meta"><span>${timeRange(s)}</span><span>·</span><span>פגישה מס' ${sessionNumber(s)}</span></div>
           <div class="tz-badges">${isOnline(s) ? h`<span class="badge info">🎥 פגישה מקוונת</span>` : s.location ? h`<span class="badge">📍 ${s.location}</span>` : ""}
             ${s.status === "held" ? h`<span class="badge good">✓ התקיימה</span>` : ""}${s.status === "cancel_late" ? h`<span class="badge bad">בוטלה באיחור</span>` : ""}</div>
+          ${recording ? Recorder.panel() : Recorder.savedLine(s)}
           <div class="tz-actions">
-            <button class="btn btn-primary tz-rec" disabled title="ההקלטה תתווסף בשלב הבא">● הקלטה <span class="small">(בקרוב)</span></button>
+            ${canRecord ? h`<button class="btn ${Recorder.hasSaved(s) ? "btn-outline" : "btn-primary"}" data-act="recStart" data-id="${s.id}" data-online="${Recorder.onlineFor(s, isOnline(s)) ? "1" : "0"}">● ${Recorder.hasSaved(s) ? "הקלטה נוספת" : "התחלת הקלטה"}</button>` : ""}
             ${s.meetUrl ? h`<a class="btn btn-outline" href="${s.meetUrl}" target="_blank" rel="noopener">🎥 כניסה לפגישה</a>` : ""}
             <button class="btn btn-outline" data-act="tzBrief" data-id="${s.id}">📋 תקציר</button>
             <button class="btn btn-outline" data-act="tzDrawer" data-client="${s.clientId}">👤 פרטי לקוח</button>
             ${s.status === "planned" && C.toDate(s.date) < now ? h`<button class="btn btn-good" data-act="setStatus" data-id="${s.id}" data-status="held">✓ התקיימה</button>` : ""}
           </div>
+          ${canRecord ? Recorder.hint(s, isOnline(s)) : ""}
         </div>
         ${showBrief ? brief(s, c) : ""}` : h`<div class="tz-card empty-day">
           <div class="tz-name" style="font-size:22px">אין פגישות ${day === C.ymd(now) ? "היום" : "ביום הזה"}</div>
