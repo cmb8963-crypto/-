@@ -271,8 +271,8 @@ function safeEqual(a, b) {
   for (var i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return r === 0;
 }
-function sign(payload) {
-  var secret = PropertiesService.getScriptProperties().getProperty("TOKEN_SECRET");
+function sign(payload, otherSecret) {
+  var secret = otherSecret || PropertiesService.getScriptProperties().getProperty("TOKEN_SECRET");
   var body = Utilities.base64EncodeWebSafe(JSON.stringify(payload), Utilities.Charset.UTF_8).replace(/=+$/, "");
   var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, secret)).replace(/=+$/, "");
   return body + "." + sig;
@@ -499,7 +499,8 @@ var ADMIN_ACTIONS = {
       rootFolderUrl: props.getProperty("ROOT_FOLDER_ID") ? "https://drive.google.com/drive/folders/" + props.getProperty("ROOT_FOLDER_ID") : "",
       dbUrl: props.getProperty("DB_ID") ? "https://docs.google.com/spreadsheets/d/" + props.getProperty("DB_ID") : "",
       account: Session.getEffectiveUser().getEmail(),
-      lastSync: props.getProperty("LAST_SYNC") || ""
+      lastSync: props.getProperty("LAST_SYNC") || "",
+      notebook: props.getProperty("BRIDGE_URL") ? "true" : ""
     };
     return { ok: true, db: out };
   },
@@ -593,6 +594,34 @@ var ADMIN_ACTIONS = {
         fileId: f.id, fileUrl: f.url, name: f.name, createdAt: Core.ymdhm(new Date()) }])[0];
       audit("admin", "recording", f.id);
       return { ok: true, row: publicRow(row) };
+    });
+  },
+
+  // ---- the client's notebook. The notebook permission itself lives in a separate Apps Script project
+  // (apps-script/notebook-bridge). Here we only keep its address and code, and sign short passes for it.
+  setNotebookLink: function (req) {
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(String(req.url || ""))) return { ok: false, error: "bad_url", message: "הכתובת צריכה להתחיל ב-https://script.google.com ולהסתיים ב-/exec" };
+    if (!/^[0-9a-f]{64}$/.test(String(req.code || ""))) return { ok: false, error: "bad_code", message: "קוד החיבור לא נראה תקין" };
+    PropertiesService.getScriptProperties().setProperties({ BRIDGE_URL: req.url, BRIDGE_SECRET: req.code });
+    audit("admin", "notebook_link");
+    return { ok: true };
+  },
+  notebookLink: function () {
+    var p = PropertiesService.getScriptProperties(), url = p.getProperty("BRIDGE_URL"), secret = p.getProperty("BRIDGE_SECRET");
+    if (!url || !secret) return { ok: false, error: "no_notebook", message: "הנוטבוק עוד לא מחובר (הגדרות)" };
+    return { ok: true, url: url, token: sign({ r: "notebook", exp: Date.now() + 10 * 60e3 }, secret) };
+  },
+  // Only files listed in "recordings" can be read this way.
+  recordingFile: function (req) {
+    var r = Core.byId(readTable("recordings"), req.id);
+    if (!r) return { ok: false, error: "not_found", message: "ההקלטה לא נמצאה" };
+    var b = DriveApp.getFileById(r.fileId).getBlob();
+    return { ok: true, mimeType: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+  },
+  recordingSent: function (req) {
+    return withLock(function () {
+      if (!Core.byId(readTable("recordings"), req.id)) return { ok: false, error: "not_found", message: "ההקלטה לא נמצאה" };
+      return { ok: true, row: publicRow(upsertRows("recordings", [{ id: req.id, notebookSource: String(req.source || ""), notebookState: String(req.state || "") }])[0]) };
     });
   },
 

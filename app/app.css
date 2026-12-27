@@ -180,3 +180,14 @@
 .pdf-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; }
 .pdf-pages img { width: 100%; max-width: 520px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
 .sum-tools { position: sticky; top: -20px; z-index: 2; background: var(--card); padding: 8px 0; }
+
+/* the client's notebook */
+.nb { display: grid; gap: 12px; }
+.nb h4 { font-size: 16px; }
+.nb-list { display: grid; gap: 6px; max-height: 38vh; overflow: auto; }
+.nb-pick { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1.5px solid var(--border); background: #fff; font: inherit; font-weight: 700; color: var(--gold-deep); text-align: start; cursor: pointer; }
+.nb-pick:hover { border-color: var(--gold); }
+.nb-src { display: flex; justify-content: space-between; gap: 8px; background: var(--gold-wash); border-radius: 10px; padding: 8px 12px; }
+.nb-src.new { background: var(--good-bg); font-weight: 700; }
+.nb-ask { background: var(--gold-wash); border-radius: 12px; padding: 12px 14px; white-space: pre-line; }
+.nb-style { display: grid; gap: 6px; margin-top: 10px; }

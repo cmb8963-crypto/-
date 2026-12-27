@@ -285,6 +285,7 @@ var Recorder = (function () {
     }
     await forget(r.id);
     r.phase = "done"; r.chunks = {}; release(r); refresh();
+    if (App.db) Notebook.afterSaved(r.sessionId);
   }
   function release(r) { if (r.unlock) { r.unlock(); r.unlock = null; } }
 
@@ -409,7 +410,7 @@ var Recorder = (function () {
     var list = saved(s.id);
     if (!list.length) return "";
     var total = list.reduce(function (n, r) { return n + C.num(r.durationSec); }, 0);
-    return h`<div class="rec-saved"><p class="rec-ok">✓ ההקלטה נשמרה</p><p class="small muted">אורך: <span class="ltr">${clock(total)}</span> · פרטית, רק אתה רואה אותה</p><div>${links(list)}</div></div>`;
+    return h`<div class="rec-saved"><p class="rec-ok">✓ ההקלטה נשמרה</p><p class="small muted">אורך: <span class="ltr">${clock(total)}</span> · פרטית, רק אתה רואה אותה</p><div>${links(list)} ${Notebook.button(s.id)}</div></div>`;
   }
   function links(list) {
     return list.map(function (r, i) { return UI.safeUrl(r.fileUrl) ? h` <a class="btn btn-ghost btn-xs" href="${UI.safeUrl(r.fileUrl)}" target="_blank" rel="noopener">🎧 האזנה${list.length > 1 ? " " + (i + 1) : ""}</a>` : ""; });
@@ -428,7 +429,7 @@ var Recorder = (function () {
     if (!list.length) return "";
     return h`<div class="card" style="margin-bottom:12px"><div class="card-title"><h3>הקלטות (${list.length})</h3><span class="badge">פרטי</span></div><div class="alist">${list.map(function (r) {
       var marks = []; try { marks = JSON.parse(r.marks || "[]"); } catch (e) { /* old row */ }
-      return h`<div class="aitem"><span class="who">${UI.when(r.startedAt)}${C.num(r.parts) > 1 ? " · חלק " + r.part : ""}</span><span class="when">${clock(r.durationSec)}${marks.length ? h` · ★ ${marks.map(clock).join(", ")}` : ""}</span><span class="acts">${links([r])}</span></div>`;
+      return h`<div class="aitem"><span class="who">${UI.when(r.startedAt)}${C.num(r.parts) > 1 ? " · חלק " + r.part : ""}</span><span class="when">${clock(r.durationSec)}${marks.length ? h` · ★ ${marks.map(clock).join(", ")}` : ""}</span><span class="acts">${links([r])}${C.num(r.part) === 1 ? Notebook.button(r.sessionId, true) : ""}</span></div>`;
     })}</div></div>`;
   }
 
