@@ -191,3 +191,5 @@
 .nb-src.new { background: var(--good-bg); font-weight: 700; }
 .nb-ask { background: var(--gold-wash); border-radius: 12px; padding: 12px 14px; white-space: pre-line; }
 .nb-style { display: grid; gap: 6px; margin-top: 10px; }
+/* hidden like a password, but not a password field: the browser must not fill in or replace the saved login */
+.masked { -webkit-text-security: disc; }

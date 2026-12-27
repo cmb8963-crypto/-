@@ -200,7 +200,7 @@ var Notebook = (function () {
   function settingsCard() {
     return h`<div class="card" id="setNotebook"><div class="card-title"><h3>חיבור לנוטבוק</h3>${on() ? h`<span class="badge good">מחובר</span>` : h`<span class="badge">לא מחובר</span>`}</div>
       <label class="field"><span>כתובת החיבור (Web app URL)</span><input type="url" id="nbUrl" class="ltr" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec"></label>
-      <label class="field" style="margin-top:10px"><span>קוד החיבור (סודי, נשמר רק בשרת)</span><input type="password" id="nbCode" class="ltr" autocomplete="off"></label>
+      <label class="field" style="margin-top:10px"><span>קוד החיבור (סודי, נשמר רק בשרת)</span><input type="text" id="nbCode" class="ltr masked" autocomplete="off" spellcheck="false"></label>
       <div class="row" style="margin-top:12px"><button class="btn btn-primary" data-act="nbLink">שמירה ובדיקת החיבור</button></div>
       <details style="margin-top:14px"><summary class="small">סגנונות הסיכום</summary><div id="nbStyles">${styles().map(function (s) {
         return h`<div class="nb-style"><input type="text" value="${s.name}" aria-label="שם הסגנון"><textarea rows="3" aria-label="הבקשה">${s.text}</textarea></div>`;
