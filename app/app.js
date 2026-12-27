@@ -144,7 +144,10 @@ var App = (function () {
   var idleTimer;
   function bumpIdle() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(function () { if (token) logout("התנתקת אוטומטית לאחר חוסר פעילות"); }, 30 * 60e3);
+    idleTimer = setTimeout(function () {
+      if (Recorder.busy()) { bumpIdle(); return; }   // never sign out in the middle of a recorded meeting
+      if (token) logout("התנתקת אוטומטית לאחר חוסר פעילות");
+    }, 30 * 60e3);
   }
   ["click", "keydown", "mousemove", "touchstart"].forEach(function (ev) { document.addEventListener(ev, bumpIdle, { passive: true }); });
 
@@ -233,7 +236,7 @@ var App = (function () {
     if (row && !e.target.closest("button,a,input,select,label")) location.hash = row.dataset.href;
   });
 
-  Actions.logout = function () { logout(""); };
+  Actions.logout = function () { if (Recorder.busy()) { UI.toast("יש הקלטה פעילה. קודם לסיים ולשמור אותה.", true); return; } logout(""); };
   Actions.exitDemo = function () { Api.exitDemo(); location.href = "./"; };
   Actions.reload = async function () { await reload(); UI.toast("הנתונים עודכנו"); };
 
@@ -304,6 +307,7 @@ var App = (function () {
         <p class="small muted" style="margin-top:8px">חלונות שכבר תפוסים ביומן Google לא יוצגו ללקוחות.</p>
         <div class="row" style="margin-top:14px"><button class="btn btn-primary" data-act="saveBooking">שמירה</button></div>
       </div>
+      ${Notebook.settingsCard()}
       <div class="card"><div class="card-title"><h3>ייבוא מהגיליון הקיים ("ניהול יומן")</h3></div>
         <p class="small muted">מייבא לקוחות, יומן פגישות, יומן תשלומים והוצאות חודשיות. הייבוא רץ בתוך חשבון Google שלך - הנתונים לא עוברים דרך האתר.</p>
         <label class="field" style="margin-top:10px"><span>קישור לגיליון</span><input type="url" id="legacyUrl" class="ltr" placeholder="https://docs.google.com/spreadsheets/d/..." value="${st.legacySheetId ? "https://docs.google.com/spreadsheets/d/" + st.legacySheetId : ""}"></label>

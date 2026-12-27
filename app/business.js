@@ -511,6 +511,7 @@
         return h`<div class="aitem"><span class="who">${f.title}</span><span class="when">${f.date ? C.fmtDate(f.date) : ""}</span><span class="acts">${UI.safeUrl(f.sourceUrl) ? h`<a class="btn btn-ghost btn-xs" href="${UI.safeUrl(f.sourceUrl)}" target="_blank" rel="noopener">פתיחה ב-Drive</a>` : ""}</span></div>
           ${f.text ? h`<details style="margin:4px 0 10px"><summary class="small">קריאת המסמך</summary><div class="pre small" style="margin-top:6px">${f.text}</div></details>` : ""}`;
       })}</div></div>` : ""}
+    ${Recorder.clientCard(c.id)}
     <div class="section">${sums.length ? sums.map(function (sm) {
       if (C.bool(sm.imported) && !sm.docId) return h`<div class="card" style="margin-bottom:12px"><div class="card-title"><h3>${sm.date ? C.fmtDate(sm.date) : "סיכום"}</h3>
         <div class="row"><span class="badge">פרטי</span><span class="badge info">מהארכיון</span>

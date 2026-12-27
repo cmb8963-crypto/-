@@ -1403,7 +1403,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = EmailTempl
  */
 
 var TABLES = ["clients", "packages", "sessions", "charges", "payments", "summaries", "tasks", "expenses",
-  "settings", "messages", "bookings", "family_tx", "family_categories", "family_rules", "loans", "email_log", "audit"];
+  "settings", "messages", "bookings", "family_tx", "family_categories", "family_rules", "loans", "email_log", "audit", "recordings"];
 // Tables the admin UI may write through the generic upsert/remove actions.
 var WRITABLE = ["clients", "packages", "sessions", "charges", "payments", "summaries", "tasks", "expenses",
   "settings", "messages", "bookings", "family_tx", "family_categories", "family_rules", "loans"];
@@ -1656,8 +1656,8 @@ function safeEqual(a, b) {
   for (var i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return r === 0;
 }
-function sign(payload) {
-  var secret = PropertiesService.getScriptProperties().getProperty("TOKEN_SECRET");
+function sign(payload, otherSecret) {
+  var secret = otherSecret || PropertiesService.getScriptProperties().getProperty("TOKEN_SECRET");
   var body = Utilities.base64EncodeWebSafe(JSON.stringify(payload), Utilities.Charset.UTF_8).replace(/=+$/, "");
   var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, secret)).replace(/=+$/, "");
   return body + "." + sig;
@@ -1884,7 +1884,8 @@ var ADMIN_ACTIONS = {
       rootFolderUrl: props.getProperty("ROOT_FOLDER_ID") ? "https://drive.google.com/drive/folders/" + props.getProperty("ROOT_FOLDER_ID") : "",
       dbUrl: props.getProperty("DB_ID") ? "https://docs.google.com/spreadsheets/d/" + props.getProperty("DB_ID") : "",
       account: Session.getEffectiveUser().getEmail(),
-      lastSync: props.getProperty("LAST_SYNC") || ""
+      lastSync: props.getProperty("LAST_SYNC") || "",
+      notebook: props.getProperty("BRIDGE_URL") ? "true" : ""
     };
     return { ok: true, db: out };
   },
@@ -1954,6 +1955,59 @@ var ADMIN_ACTIONS = {
     var f = saveUpload(req.clientId, req.file, req.folder || "הקלטות וסיכומים", !!req.shareWithClient);
     audit("admin", "upload", f.name);
     return { ok: true, file: f };
+  },
+
+  // One part of a meeting recording -> the client's Drive folder + a private row in "recordings".
+  // That table is not in WRITABLE and is never part of a client's view or e-mail. The meeting itself
+  // is not touched. Safe to repeat: a part that was already saved is returned as it is.
+  saveRecording: function (req) {
+    var r = req.recording || {};
+    if (!/^rec[A-Za-z0-9_-]{4,80}$/.test(String(r.id || ""))) return { ok: false, error: "bad_row" };
+    var before = withLock(function () {
+      var cur = Core.byId(readTable("recordings"), r.id);
+      if (cur) return { row: cur };
+      if (!Core.byId(readTable("clients"), r.clientId)) return { error: "no_client" };
+      clientFolder(r.clientId);   // creates the folder under the lock, only the first time
+      return {};
+    });
+    if (before.error) return { ok: false, error: before.error, message: "הלקוח לא נמצא" };
+    if (before.row) return { ok: true, row: publicRow(before.row) };
+    var f = saveUpload(r.clientId, req.file, "הקלטות וסיכומים", false);
+    return withLock(function () {
+      var row = upsertRows("recordings", [{ id: r.id, clientId: r.clientId, sessionId: r.sessionId || "", part: r.part || 1, parts: r.parts || 1,
+        startedAt: r.startedAt || "", durationSec: Core.num(r.durationSec), marks: Array.isArray(r.marks) ? r.marks.map(Core.num) : [],
+        fileId: f.id, fileUrl: f.url, name: f.name, createdAt: Core.ymdhm(new Date()) }])[0];
+      audit("admin", "recording", f.id);
+      return { ok: true, row: publicRow(row) };
+    });
+  },
+
+  // ---- the client's notebook. The notebook permission itself lives in a separate Apps Script project
+  // (apps-script/notebook-bridge). Here we only keep its address and code, and sign short passes for it.
+  setNotebookLink: function (req) {
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(String(req.url || ""))) return { ok: false, error: "bad_url", message: "הכתובת צריכה להתחיל ב-https://script.google.com ולהסתיים ב-/exec" };
+    if (!/^[0-9a-f]{64}$/.test(String(req.code || ""))) return { ok: false, error: "bad_code", message: "קוד החיבור לא נראה תקין" };
+    PropertiesService.getScriptProperties().setProperties({ BRIDGE_URL: req.url, BRIDGE_SECRET: req.code });
+    audit("admin", "notebook_link");
+    return { ok: true };
+  },
+  notebookLink: function () {
+    var p = PropertiesService.getScriptProperties(), url = p.getProperty("BRIDGE_URL"), secret = p.getProperty("BRIDGE_SECRET");
+    if (!url || !secret) return { ok: false, error: "no_notebook", message: "הנוטבוק עוד לא מחובר (הגדרות)" };
+    return { ok: true, url: url, token: sign({ r: "notebook", exp: Date.now() + 10 * 60e3 }, secret) };
+  },
+  // Only files listed in "recordings" can be read this way.
+  recordingFile: function (req) {
+    var r = Core.byId(readTable("recordings"), req.id);
+    if (!r) return { ok: false, error: "not_found", message: "ההקלטה לא נמצאה" };
+    var b = DriveApp.getFileById(r.fileId).getBlob();
+    return { ok: true, mimeType: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+  },
+  recordingSent: function (req) {
+    return withLock(function () {
+      if (!Core.byId(readTable("recordings"), req.id)) return { ok: false, error: "not_found", message: "ההקלטה לא נמצאה" };
+      return { ok: true, row: publicRow(upsertRows("recordings", [{ id: req.id, notebookSource: String(req.source || ""), notebookState: String(req.state || "") }])[0]) };
+    });
   },
 
   sentEmail: function (req) {

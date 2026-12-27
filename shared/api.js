@@ -165,7 +165,7 @@ var DemoBackend = (function () {
       case "adminLogin": case "adminInit": return ok({ token: "demo" });
       case "bootstrap":
         var out = JSON.parse(JSON.stringify(d));
-        out.meta = { rootFolderUrl: "", dbUrl: "", account: "מצב הדגמה", lastSync: "" };
+        out.meta = { notebook: "true", rootFolderUrl: "", dbUrl: "", account: "מצב הדגמה", lastSync: "" };
         return ok({ db: out });
       case "upsert":
         var rows = upsert(d, req.table, Array.isArray(req.rows) ? req.rows : [req.row]);
@@ -181,6 +181,22 @@ var DemoBackend = (function () {
       case "syncCalendar": return ok({ added: 0, updated: 0, cancelled: 0, unmatched: 0, demo: true });
       case "uploadFile":
         return ok({ file: { id: "demo_file", url: "#demo-file", name: req.file && req.file.name } });
+      case "saveRecording":
+        var rr = upsert(d, "recordings", [Object.assign({}, req.recording, { marks: JSON.stringify(req.recording.marks || []), fileUrl: "", name: req.file.name, createdAt: C.ymdhm(new Date()) })]);
+        save(d); return ok({ row: rr[0] });
+      case "recordingFile": return ok({ mimeType: "audio/mp4", data: "" });
+      case "recordingSent":
+        var rs = C.byId(d.recordings || [], req.id); rs.notebookSource = req.source; rs.notebookState = req.state; save(d); return ok({ row: rs });
+      case "setNotebookLink": return ok();
+      case "demoNotebook":
+        d.nb = d.nb || { list: [{ name: "notebooks/a", title: "ישראל דוגמה" }, { name: "notebooks/b", title: "סיכום דוגמה ישראל" }, { name: "notebooks/c", title: "משה לקוח - עסק" }], src: { "notebooks/a": [{ name: "notebooks/a/sources/1", title: "פגישה ראשונה", state: "ACTIVE" }] } };
+        var nr = { ok: true };
+        if (req.op === "list") nr.notebooks = d.nb.list;
+        if (req.op === "create") { nr.notebook = { name: "notebooks/" + C.uid("n"), title: req.title }; d.nb.list.push(nr.notebook); }
+        if (req.op === "sources") nr.sources = d.nb.src[req.notebook] || [];
+        if (req.op === "upload") { nr.source = { name: req.notebook + "/sources/" + C.uid("s"), title: req.title, state: "PROCESSING" }; (d.nb.src[req.notebook] = d.nb.src[req.notebook] || []).push(Object.assign({}, nr.source, { state: "ACTIVE" })); }
+        if (req.op === "source") nr.source = (d.nb.src[String(req.source).split("/sources/")[0]] || []).filter(function (x) { return x.name === req.source; })[0];
+        save(d); return Promise.resolve(nr);
       case "sentEmail":
         return d.email_bodies && d.email_bodies[req.id] ? ok({ html: d.email_bodies[req.id] }) : { ok: false, error: "not_found" };
       case "previewEmail": case "sendEmail":
