@@ -221,3 +221,13 @@
 .se-mic.live { background: var(--bad); box-shadow: 0 0 0 5px var(--bad-bg); }
 @media (prefers-reduced-motion: reduce) { .se-line.flash { animation: none; } }
 @media (max-width: 640px) { .modal-foot:has(.se-bar) { bottom: 0; border-radius: 0; } .se-bar .grow { flex-basis: 100%; } }
+
+/* sending later, homework, "waiting for you" */
+.later { flex-basis: 100%; display: grid; gap: 10px; justify-items: start; background: var(--gold-wash); border-radius: 12px; padding: 14px; }
+.when-pick { display: grid; gap: 10px; }
+.when-pick input { max-width: 260px; }
+.hw-row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.hw-row input[type=checkbox] { flex: none; width: 19px; height: 19px; accent-color: var(--gold-deep); }
+.hw-state { list-style: none; padding: 0 !important; }
+.hw-state .done { color: var(--good); }
+.hw-state .open { color: var(--warn); }

@@ -315,7 +315,7 @@ var SummaryEditor = (function () {
     me.m.$("#seSave").addEventListener("click", async function () {
       commit(); this.disabled = true;
       var ok = await save(me); this.disabled = false;
-      if (ok) { me.done = true; me.m.close(); }
+      if (ok) { me.done = true; me.m.close(); Mailer.homework(me.sm.id); }
     });
   }
 

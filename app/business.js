@@ -1221,6 +1221,7 @@
     var filters = [["money", "תזכורות ומצב חשבון"], ["payment", "תזכורת לתשלום"], ["account", "מצב חשבון"], ["all", "הכל"]];
     return h`<div class="page-head"><div><h1>מיילים ותזכורות</h1><div class="sub">למי יש חוב, ולמי כבר נשלח מייל</div></div></div>
 
+    ${Mailer.queueCard()}
     <div class="card section"><div class="card-title"><h3>לקוחות עם יתרת חוב</h3><span class="sub">${debts.length} לקוחות · ${C.fmtMoney(debts.reduce(function (s, a) { return s + a.balance; }, 0))}</span></div>
       ${debts.length ? h`<div class="table-wrap"><table class="t"><thead><tr><th>לקוח</th><th class="n">יתרה</th><th>נשלח לאחרונה</th><th></th></tr></thead><tbody>${debts.map(function (a) {
         var s = lastSent(a.client.id), thisMonth = s && C.monthKey(s.date) === mk;
@@ -1326,6 +1327,7 @@
       m.close();
       var saved = await App.save("summaries", [d], { msg: "הסיכום נשמר ב-Drive" });
       if (saved && send) emailPreview("summary", s.clientId, sessionId);
+      else if (saved) Mailer.homework(d.id);
     }
     m.$("[data-save]").addEventListener("click", function () { doSave(false); });
     m.$("[data-save-send]").addEventListener("click", function () { doSave(true); });
@@ -1364,6 +1366,7 @@
     var prev = lastSent(clientId);
     var r = await App.call("previewEmail", { template: template, clientId: clientId, sessionId: sessionId });
     if (!r.ok) { UI.toast("לא ניתן להכין את המייל" + (r.message ? ": " + r.message : ""), true); return; }
+    var waiting = Mailer.queue().filter(function (q) { return q.clientId === clientId && q.template === template && (q.sessionId || "") === (sessionId || ""); })[0];
     var pdf = null;
     if (template === "summary") {
       var psm = (App.db.summaries || []).filter(function (x) { return x.sessionId === sessionId; })[0];
@@ -1373,6 +1376,7 @@
     var m = UI.modal({
       title: EmailTemplates.TYPES[template] + " → " + c.name, wide: true,
       body: h`<div class="small muted" style="margin-bottom:8px">אל: <span class="ltr">${r.to}</span> · נושא: <b>${r.subject}</b></div>
+        ${waiting ? h`<div class="badge warn" style="margin-bottom:8px">מייל כזה כבר מתוזמן ללקוח ל-${UI.when(waiting.sendAt)}</div>` : ""}
         ${withNote && prev ? h`<div class="badge warn" style="margin-bottom:8px">כבר נשלח ללקוח הזה: ${EmailTemplates.TYPES[prev.template]} ב-${C.fmtDate(prev.date)}</div>` : ""}
         ${withNote ? h`<div class="small" style="margin-bottom:8px">✏️ אפשר ללחוץ על השורות המסומנות במסגרת בתוך המייל (הפנייה והמשפט הפותח) ולשנות אותן.</div>` : ""}
         <iframe class="email-frame" sandbox="${withNote ? "allow-same-origin" : ""}" title="תצוגה מקדימה"></iframe>
@@ -1381,7 +1385,13 @@
         ${withNote ? h`<label class="check" style="margin-top:10px;display:flex"><input type="checkbox" id="emSaveGreet" checked> לזכור את הפנייה (השם) ללקוח הזה גם במיילים הבאים</label>
           <label class="check" style="margin-top:6px;display:flex"><input type="checkbox" id="emSaveIntro"> לשמור את המשפט הפותח לכל הלקוחות (גם במיילים הבאים)</label>` : ""}
         ${template === "welcome" ? h`<p class="small muted" style="margin-top:8px">הקישור לבחירת סיסמה במייל האמיתי אישי, חתום ותקף לשבוע.</p>` : ""}`,
-      foot: h`<button class="btn btn-primary" data-send>שליחה</button><button class="btn btn-outline" data-close>ביטול</button>`
+      foot: h`<button class="btn btn-primary" data-send>שליחה עכשיו</button>${Mailer.on() ? h`<button class="btn btn-outline" data-later aria-expanded="false">🕒 תזמון</button>` : ""}<button class="btn btn-ghost" data-close>ביטול</button>
+        <div class="later" hidden>${Mailer.picker()}<button class="btn btn-primary" data-schedule>לתזמן את המייל</button></div>`
+    });
+    Mailer.bindPicker(m.el);
+    if (m.$("[data-later]")) m.$("[data-later]").addEventListener("click", function () {
+      var box = m.$(".later"); box.hidden = !box.hidden; this.setAttribute("aria-expanded", String(!box.hidden));
+      if (!box.hidden) box.scrollIntoView({ block: "end" });
     });
     var frame = m.$("iframe"), introKey = template === "payment" ? "paymentIntro" : "accountIntro";
     var savedIntro = String(App.settings()[introKey] || "").trim();
@@ -1400,18 +1410,20 @@
     function introVal() { return editVal("intro"); }
     var greetShown = null;
     frame.addEventListener("load", function () { if (greetShown === null) greetShown = editVal("greeting"); });
-    m.$("[data-send]").addEventListener("click", async function () {
-      this.disabled = true;
+    m.$("[data-send]").addEventListener("click", function () { go(this, ""); });
+    m.$("[data-schedule]").addEventListener("click", function () { var v = Mailer.chosen(m.el); if (v) go(this, v); });
+    async function go(btn, sendAt) {
+      btn.disabled = true;
       var txt = withNote ? introVal() : "", edited = txt && txt !== savedIntro;
       if (edited && m.$("#emSaveIntro").checked) App.setSetting(introKey, txt);
       var greet = withNote ? editVal("greeting") : "", greetEdited = greet && greet !== greetShown;
       if (greetEdited && m.$("#emSaveGreet").checked) App.save("clients", [{ id: clientId, greeting: greet }], { toast: false });
-      var res = await App.call("sendEmail", { template: template, clientId: clientId, sessionId: sessionId, intro: edited ? txt : "", greeting: greetEdited ? greet : "", pdf: pdf ? pdf.base64 : "" });
-      if (!res.ok) { this.disabled = false; UI.toast(res.error === "no_email" ? "אין כתובת מייל" : "השליחה נכשלה" + (res.message ? ": " + res.message : ""), true); return; }
+      var res = await App.call(sendAt ? "scheduleEmail" : "sendEmail", { template: template, clientId: clientId, sessionId: sessionId, intro: edited ? txt : "", greeting: greetEdited ? greet : "", pdf: pdf ? pdf.base64 : "", sendAt: sendAt });
+      if (!res.ok) { btn.disabled = false; UI.toast((sendAt ? "התזמון נכשל: " : "השליחה נכשלה: ") + Mailer.problem(res), true); return; }
       m.close();
-      UI.toast(res.demo ? "במצב הדגמה המייל לא נשלח באמת" : "המייל נשלח ל-" + res.to);
+      UI.toast(sendAt ? "המייל תוזמן ל" + UI.when(sendAt) : res.demo ? "במצב הדגמה המייל לא נשלח באמת" : "המייל נשלח ל-" + res.to);
       App.reload();
-    });
+    }
   }
   Actions.email = function (t) { emailPreview(t.dataset.template, t.dataset.client, t.dataset.session); };
   // read only: works without an e-mail address, and has no way to send

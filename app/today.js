@@ -91,6 +91,7 @@
           <div class="small muted">${list.length ? (day === C.ymd(now) ? "היום יש " : "ביום הזה יש ") + list.length + (list.length === 1 ? " פגישה" : " פגישות") + "." : "אין פגישות ביום הזה."}</div></div></div>
 
         ${Recorder.pendingCard()}
+        ${Mailer.waitingCard()}
         ${s ? h`<div class="tz-card ${recording ? "recording" : running ? "live" : ""}">
           <div class="tz-head small muted">${head}</div>
           <div class="tz-name">${c.name || "—"}</div>
@@ -136,7 +137,8 @@
     var talked = sm ? lines(sm.points || (C.bool(sm.imported) ? String(sm.text || "").split(/\r?\n/).filter(function (l) { return !/^\s*(סיכום פגיש|תאריך|נשלח|פגישה מס|פגישות \d|שם|לקוח|לכבוד|בס"ד)/.test(l); }).join("\n") : sm.text), 4) : [];
     var decided = sm ? lines(sm.decisions, 3) : [];
     var hw = sm ? lines(sm.homework, 4) : [];
-    var tasks = openTasks(s.clientId);
+    var given = prev ? (App.db.tasks || []).filter(function (t) { return t.clientId === s.clientId && t.source === "homework" && t.sessionId === prev.id; }) : [];
+    var tasks = openTasks(s.clientId).filter(function (t) { return given.indexOf(t) === -1; });
     return h`<div class="tz-brief card">
       <div class="tz-brief-head">${mascot(38)}<div><b>לפני הפגישה עם ${String(c.name || "").split(" ").slice(-1)[0] || c.name}</b>
         <div class="small muted">${prev ? "הפגישה הקודמת: " + UI.when(prev.date) : "זו הפגישה הראשונה"}</div></div>
@@ -144,10 +146,11 @@
       ${c.openingQuestion ? h`<div class="tz-q"><span class="small muted">שאלת פתיחה</span><div>${c.openingQuestion}</div></div>` : ""}
       ${talked.length ? h`<div class="tz-sec"><span class="small muted">על מה דיברנו</span><ul>${talked.map(function (l) { return h`<li>${l}</li>`; })}</ul></div>` : ""}
       ${decided.length ? h`<div class="tz-sec"><span class="small muted">מה הוחלט</span><ul>${decided.map(function (l) { return h`<li>${l}</li>`; })}</ul></div>` : ""}
-      ${tasks.length || hw.length ? h`<div class="tz-sec"><span class="small muted">מה ${c.name ? String(c.name).split(" ").slice(-1)[0] : "הלקוח"} היה צריך לעשות</span><ul>
+      ${given.length ? h`<div class="tz-sec"><span class="small muted">שיעורי בית</span><ul class="hw-state">${given.map(function (t) { return h`<li>${C.bool(t.done) ? h`<b class="done">✓ בוצע</b>` : h`<b class="open">○ עוד פתוח</b>`} ${t.text}</li>`; })}</ul></div>` : ""}
+      ${tasks.length || (hw.length && !given.length) ? h`<div class="tz-sec"><span class="small muted">מה ${c.name ? String(c.name).split(" ").slice(-1)[0] : "הלקוח"} היה צריך לעשות</span><ul>
         ${tasks.map(function (t) { return h`<li>${t.text}${t.dueDate ? h` <span class="small muted">(עד ${C.fmtDate(t.dueDate)})</span>` : ""}</li>`; })}
-        ${tasks.length ? "" : hw.map(function (l) { return h`<li>${l}</li>`; })}</ul></div>` : ""}
-      ${!sm && !tasks.length && !c.openingQuestion ? h`<p class="small muted">אין עדיין סיכום או משימות מפגישה קודמת.</p>` : ""}
+        ${tasks.length || given.length ? "" : hw.map(function (l) { return h`<li>${l}</li>`; })}</ul></div>` : ""}
+      ${!sm && !tasks.length && !given.length && !c.openingQuestion ? h`<p class="small muted">אין עדיין סיכום או משימות מפגישה קודמת.</p>` : ""}
       <div class="row" style="margin-top:10px"><button class="btn btn-outline btn-sm" data-act="tzDrawer" data-client="${s.clientId}">👤 פרטי הלקוח</button>
         ${sm && sm.sessionId ? h`<a class="btn btn-ghost btn-sm" href="#biz/client/${s.clientId}/summaries">לסיכום המלא ←</a>` : ""}</div>
     </div>`;
