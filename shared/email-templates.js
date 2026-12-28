@@ -372,6 +372,32 @@ var EmailTemplates = (function () {
     return { subject: s ? "זימון לפגישה - " + Core.fmtDate(s.date) : "זימון לפגישה", html: layout(x.st, s ? when(s.date) : "", "זימון לפגישה", body) };
   };
 
+  // 8. Homework, once, some days after the meeting. Every task has its own "done" button.
+  T.homework = function (x) {
+    var td = 'padding:11px 0;border-bottom:1px solid ' + C.border + ';font-family:' + FONT + ';font-size:15.5px;line-height:1.6;color:' + C.ink + ';';
+    var hello = String((x.client && x.client.greeting) || ("שלום " + firstName(x.client) + ", מה שלומך?"));
+    var next = x.account && x.account.nextSession;
+    var body = para(esc(hello)) + para("תזכורת קטנה ממה שסיכמנו בפגישה:") +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl">' + (x.tasks || []).map(function (t) {
+        return '<tr><td style="' + td + '">' + esc(t.text) + '</td><td style="' + td + 'text-align:left;white-space:nowrap;padding-right:12px;">' +
+          (t.url ? '<a href="' + esc(t.url) + '" target="_blank" style="display:inline-block;padding:7px 16px;border:1.5px solid ' + C.gold + ';border-radius:999px;color:' + C.goldDeep + ';font-weight:700;font-size:14px;text-decoration:none;">עשיתי &#10003;</a>' : "") + '</td></tr>';
+      }).join("") + '</table>' +
+      '<div style="height:16px;"></div>' + para(next ? "בהצלחה, ונתראה ב" + esc(dayName(next.date)) + "!" : "בהצלחה!");
+    return { subject: "תזכורת קטנה מהפגישה שלנו", html: layout(x.st, "מה שסיכמנו בפגישה", "תזכורת קטנה מהפגישה שלנו", body) };
+  };
+
+  // 9. The day before a meeting
+  T.meeting = function (x) {
+    var s = x.session, d = Core.toDate(s.date), now = x.now || new Date();
+    var days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+    var day = days === 0 ? "היום" : days === 1 ? "מחר" : "ב" + dayName(s.date), time = Core.fmtTime(s.date);
+    var link = s.meetUrl || (/https?:\/\/\S+/.exec(String(s.location || "")) || [""])[0], place = String(s.location || "").replace(/https?:\/\/\S+/g, "").trim();
+    var body = para("שלום " + esc(firstName(x.client)) + ",") + para("תזכורת קטנה, אנחנו נפגשים " + esc(day) + ":") +
+      box(kvTable([["מועד", esc(when(s.date))]].concat(place || !link ? [["מיקום", esc(place || "יעודכן")]] : [["מיקום", "פגישה מקוונת"]])), "#fff") +
+      button("כניסה לפגישה", link) + para("אם משהו השתנה, אפשר פשוט להשיב למייל הזה.");
+    return { subject: "תזכורת: ניפגש " + day + (time ? " בשעה " + time : ""), html: layout(x.st, when(s.date), "ניפגש " + day, body) };
+  };
+
   var TYPES = {
     welcome: "ברוכים הבאים (פתיחת המערכת)",
     password: "בחירת / איפוס סיסמה",
@@ -379,7 +405,9 @@ var EmailTemplates = (function () {
     account: "סיכום מצב חשבון ותשלומים",
     payment: "תזכורת לתשלום",
     summary: "סיכום פגישה",
-    invite: "זימון לפגישה"
+    invite: "זימון לפגישה",
+    homework: "תזכורת שיעורי בית",
+    meeting: "תזכורת לפגישה"
   };
 
   function render(type, ctx) {

@@ -146,6 +146,9 @@ var Core = (function () {
     availability: [],              // [{day:0-6, from:"09:00", to:"13:00", location:"בית שמש"}]
     reminderAfterDays: 10,
     autoReminders: false,
+    autoMeetingReminders: false,   // e-mail to the client 24 hours before each planned meeting
+    paymentFollowDays: 10,         // the owner is told when a payment request had no payment after this many days
+    lostClientDays: 21,            // ...and when an active client had no meeting for this long and none is booked
     shareRecordingsWithClient: true,
     familyIncludeBusiness: true,   // business net profit flows into the family budget
     paymentIntro: "תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.",   // opening text of the payment reminder (editable)
@@ -961,6 +964,58 @@ var Core = (function () {
     return gematria(day) + " " + name;
   }
 
+  // ---------------------------------------------------------------- mail times
+  // Shabbat and yom tov (as kept in Israel)
+  function restDay(d) {
+    if (d.getDay() === 6) return true;
+    var f = fixedFromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()), y = d.getFullYear() + 3760;
+    return [y, y + 1].some(function (h) {
+      return [[7, 1], [7, 2], [7, 10], [7, 15], [7, 22], [1, 15], [1, 21], [3, 6]].some(function (x) { return fixedFromHeb(h, x[0], x[1]) === f; });
+    });
+  }
+  // No e-mails go out from the afternoon before Shabbat / yom tov until the night it ends.
+  function quietTime(d) {
+    var next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    return (restDay(d) && d.getHours() < 21) || (d.getHours() >= 15 && restDay(next));
+  }
+  function atMorning(d, days) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 8, 30); }
+  // Homework reminder: the morning 3 days after the meeting, or the day before the next one when that is sooner.
+  function homeworkTime(held, next, now) {
+    var t = atMorning(toDate(held), 3), end = next ? toDate(next) : null;
+    if (end && t >= atMorning(end, 0)) t = atMorning(end, -1);
+    if (t <= now) t = atMorning(now, 1);
+    var fwd = t; while (quietTime(fwd)) fwd = atMorning(fwd, 1);
+    if (!end || fwd < end) return fwd;
+    while (quietTime(t)) t = atMorning(t, -1);
+    return t > now ? t : fwd;
+  }
+  // Meeting reminder: 24 hours before; when that is Shabbat / yom tov, the last weekday time before it.
+  function meetingReminderTime(start) {
+    var t = new Date(toDate(start).getTime() - 864e5);
+    while (quietTime(t)) t = new Date(t.getTime() - 18e5);
+    return t;
+  }
+  // Clients who got a payment request at least `days` ago and have paid nothing since.
+  function unpaidRequests(accs, payments, log, days, now) {
+    return accs.map(function (a) {
+      if (a.balance <= 0.5) return null;
+      var last = log.filter(function (l) { return l.clientId === a.client.id && l.template === "payment"; })
+        .sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); })[0];
+      var age = last ? (now - toDate(last.date)) / 864e5 : 0;
+      if (!last || age < days || age > 90) return null;
+      if ((payments || []).some(function (p) { return p.clientId === a.client.id && String(p.date).slice(0, 10) >= String(last.date).slice(0, 10); })) return null;
+      return { key: "pf_" + last.id, client: a.client, balance: a.balance, sentAt: last.date, days: Math.floor(age) };
+    }).filter(Boolean);
+  }
+  // Active clients who had no meeting for `days` and have none booked.
+  function lostClients(accs, days, now) {
+    return accs.map(function (a) {
+      if (a.client.status !== "active" || a.nextSession || !a.lastHeld) return null;
+      var age = (now - toDate(a.lastHeld.date)) / 864e5;
+      return age >= days && age <= 120 ? { key: "lc_" + a.lastHeld.id, client: a.client, last: a.lastHeld.date, sessionId: a.lastHeld.id, days: Math.floor(age) } : null;
+    }).filter(Boolean);
+  }
+
   function escapeHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
@@ -969,6 +1024,7 @@ var Core = (function () {
 
   return {
     SESSION_STATUS: SESSION_STATUS, CONSUMING: CONSUMING, PAY_METHODS: PAY_METHODS, PRICING_MODELS: PRICING_MODELS,
+    restDay: restDay, quietTime: quietTime, homeworkTime: homeworkTime, meetingReminderTime: meetingReminderTime, unpaidRequests: unpaidRequests, lostClients: lostClients,
     UNIT_TYPES: UNIT_TYPES, PACKAGE_PRESETS: PACKAGE_PRESETS, SESSION_PRICES: SESSION_PRICES, priceList: priceList,
     packageName: packageName, effectiveRate: effectiveRate, BUSINESS_EXPENSE_CATS: BUSINESS_EXPENSE_CATS, businessCats: businessCats,
     FAMILY_GROUPS: FAMILY_GROUPS, DEFAULT_FAMILY_CATEGORIES: DEFAULT_FAMILY_CATEGORIES, DEFAULT_FAMILY_RULES: DEFAULT_FAMILY_RULES,
@@ -1360,6 +1416,32 @@ var EmailTemplates = (function () {
     return { subject: s ? "זימון לפגישה - " + Core.fmtDate(s.date) : "זימון לפגישה", html: layout(x.st, s ? when(s.date) : "", "זימון לפגישה", body) };
   };
 
+  // 8. Homework, once, some days after the meeting. Every task has its own "done" button.
+  T.homework = function (x) {
+    var td = 'padding:11px 0;border-bottom:1px solid ' + C.border + ';font-family:' + FONT + ';font-size:15.5px;line-height:1.6;color:' + C.ink + ';';
+    var hello = String((x.client && x.client.greeting) || ("שלום " + firstName(x.client) + ", מה שלומך?"));
+    var next = x.account && x.account.nextSession;
+    var body = para(esc(hello)) + para("תזכורת קטנה ממה שסיכמנו בפגישה:") +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl">' + (x.tasks || []).map(function (t) {
+        return '<tr><td style="' + td + '">' + esc(t.text) + '</td><td style="' + td + 'text-align:left;white-space:nowrap;padding-right:12px;">' +
+          (t.url ? '<a href="' + esc(t.url) + '" target="_blank" style="display:inline-block;padding:7px 16px;border:1.5px solid ' + C.gold + ';border-radius:999px;color:' + C.goldDeep + ';font-weight:700;font-size:14px;text-decoration:none;">עשיתי &#10003;</a>' : "") + '</td></tr>';
+      }).join("") + '</table>' +
+      '<div style="height:16px;"></div>' + para(next ? "בהצלחה, ונתראה ב" + esc(dayName(next.date)) + "!" : "בהצלחה!");
+    return { subject: "תזכורת קטנה מהפגישה שלנו", html: layout(x.st, "מה שסיכמנו בפגישה", "תזכורת קטנה מהפגישה שלנו", body) };
+  };
+
+  // 9. The day before a meeting
+  T.meeting = function (x) {
+    var s = x.session, d = Core.toDate(s.date), now = x.now || new Date();
+    var days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+    var day = days === 0 ? "היום" : days === 1 ? "מחר" : "ב" + dayName(s.date), time = Core.fmtTime(s.date);
+    var link = s.meetUrl || (/https?:\/\/\S+/.exec(String(s.location || "")) || [""])[0], place = String(s.location || "").replace(/https?:\/\/\S+/g, "").trim();
+    var body = para("שלום " + esc(firstName(x.client)) + ",") + para("תזכורת קטנה, אנחנו נפגשים " + esc(day) + ":") +
+      box(kvTable([["מועד", esc(when(s.date))]].concat(place || !link ? [["מיקום", esc(place || "יעודכן")]] : [["מיקום", "פגישה מקוונת"]])), "#fff") +
+      button("כניסה לפגישה", link) + para("אם משהו השתנה, אפשר פשוט להשיב למייל הזה.");
+    return { subject: "תזכורת: ניפגש " + day + (time ? " בשעה " + time : ""), html: layout(x.st, when(s.date), "ניפגש " + day, body) };
+  };
+
   var TYPES = {
     welcome: "ברוכים הבאים (פתיחת המערכת)",
     password: "בחירת / איפוס סיסמה",
@@ -1367,7 +1449,9 @@ var EmailTemplates = (function () {
     account: "סיכום מצב חשבון ותשלומים",
     payment: "תזכורת לתשלום",
     summary: "סיכום פגישה",
-    invite: "זימון לפגישה"
+    invite: "זימון לפגישה",
+    homework: "תזכורת שיעורי בית",
+    meeting: "תזכורת לפגישה"
   };
 
   function render(type, ctx) {
@@ -1403,7 +1487,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = EmailTempl
  */
 
 var TABLES = ["clients", "packages", "sessions", "charges", "payments", "summaries", "tasks", "expenses",
-  "settings", "messages", "bookings", "family_tx", "family_categories", "family_rules", "loans", "email_log", "audit", "recordings"];
+  "settings", "messages", "bookings", "family_tx", "family_categories", "family_rules", "loans", "email_log", "audit", "recordings", "outbox"];
 // Tables the admin UI may write through the generic upsert/remove actions.
 var WRITABLE = ["clients", "packages", "sessions", "charges", "payments", "summaries", "tasks", "expenses",
   "settings", "messages", "bookings", "family_tx", "family_categories", "family_rules", "loans"];
@@ -1697,6 +1781,18 @@ function clearFails(key) { CacheService.getScriptCache().remove("fail_" + key); 
 
 // ======================================================================= public actions
 var PUBLIC_ACTIONS = {
+  // "Done" in the homework e-mail. The signed link opens this one task and nothing else.
+  taskDone: function (req) {
+    var p = unsign(req.t);
+    if (!p || p.r !== "task") return { ok: false, error: "expired" };
+    return withLock(function () {
+      var t = Core.byId(readTable("tasks"), p.id);
+      if (!t || t.clientId !== p.c) return { ok: false, error: "expired" };
+      upsertRows("tasks", [{ id: t.id, done: req.undo ? "false" : "true", doneAt: req.undo ? "" : Core.ymdhm(new Date()) }]);
+      return { ok: true, text: t.text };
+    });
+  },
+
   status: function () {
     var p = PropertiesService.getScriptProperties();
     return { ok: true, installed: !!p.getProperty("DB_ID"), hasAdmin: !!p.getProperty("ADMIN_HASH") };
@@ -1885,7 +1981,8 @@ var ADMIN_ACTIONS = {
       dbUrl: props.getProperty("DB_ID") ? "https://docs.google.com/spreadsheets/d/" + props.getProperty("DB_ID") : "",
       account: Session.getEffectiveUser().getEmail(),
       lastSync: props.getProperty("LAST_SYNC") || "",
-      notebook: props.getProperty("BRIDGE_URL") ? "true" : ""
+      notebook: props.getProperty("BRIDGE_URL") ? "true" : "",
+      outbox: "true"      // this server can schedule e-mails
     };
     return { ok: true, db: out };
   },
@@ -2024,6 +2121,83 @@ var ADMIN_ACTIONS = {
     return withLock(function () { return sendTemplate(req.template, req.clientId, req); });
   },
 
+  // The same e-mail, later. Amounts and meetings are read again when it is sent, so nothing in it is out of date.
+  scheduleEmail: function (req) {
+    if (!EmailTemplates.TYPES[req.template] || req.template === "homework" || req.template === "meeting") return { ok: false, error: "template" };
+    var bad = badSendTime(req.sendAt); if (bad) return bad;
+    return withLock(function () {
+      var c = Core.byId(readTable("clients"), req.clientId);
+      if (!c || !c.email) return { ok: false, error: "no_email" };
+      var row = { id: Core.uid("ob"), clientId: c.id, template: req.template, sessionId: req.sessionId || "", sendAt: req.sendAt, status: "scheduled", createdAt: Core.ymdhm(new Date()),
+        intro: String(req.intro || "").slice(0, 2000), greeting: String(req.greeting || "").slice(0, 300) };
+      if (req.template === "summary") {
+        var sm = readTable("summaries").filter(function (s) { return s.sessionId === req.sessionId; })[0];
+        if (!sm) return { ok: false, error: "not_found", message: "הסיכום לא נמצא" };
+        row.stamp = summaryStamp(sm);
+        if (req.pdf) {
+          var bytes = Utilities.base64Decode(String(req.pdf));
+          if (bytes.length > 15 * 1024 * 1024) throw new Error("קובץ ה-PDF גדול מדי");
+          row.pdfFileId = subFolder(rootFolder(), "מיילים מתוזמנים").createFile(Utilities.newBlob(bytes, "application/pdf", row.id + ".pdf")).getId();
+        }
+      }
+      upsertRows("outbox", [row]);
+      audit("admin", "schedule " + req.template, c.id + " " + req.sendAt);
+      return { ok: true, row: row };
+    });
+  },
+  outboxMove: function (req) {
+    var bad = badSendTime(req.sendAt); if (bad) return bad;
+    return withLock(function () {
+      var q = Core.byId(readTable("outbox"), req.id);
+      if (!q || q.status !== "scheduled") return { ok: false, error: "not_waiting", message: "המייל כבר לא ממתין" };
+      upsertRows("outbox", [{ id: q.id, sendAt: req.sendAt }]);
+      return { ok: true };
+    });
+  },
+  outboxCancel: function (req) {
+    return withLock(function () {
+      var q = Core.byId(readTable("outbox"), req.id);
+      if (!q || q.status !== "scheduled") return { ok: false, error: "not_waiting", message: "המייל כבר לא ממתין" };
+      closeQueued(q, "cancelled", "");
+      return { ok: true };
+    });
+  },
+  // The homework the owner approved: open tasks in the client's file + one reminder e-mail.
+  homeworkApprove: function (req) {
+    var items = (Array.isArray(req.items) ? req.items : []).map(function (t) { return String(t || "").trim().slice(0, 500); }).filter(Boolean).slice(0, 30);
+    if (!req.skip) { if (!items.length) return { ok: false, error: "empty" }; var bad = badSendTime(req.sendAt); if (bad) return bad; }
+    return withLock(function () {
+      var sm = Core.byId(readTable("summaries"), req.summaryId);
+      if (!sm) return { ok: false, error: "not_found", message: "הסיכום לא נמצא" };
+      if (sm.hwState) return { ok: false, error: "done_before", message: "שיעורי הבית האלה כבר טופלו" };
+      if (!req.skip) {
+        var c = Core.byId(readTable("clients"), sm.clientId);
+        if (!c || !c.email) return { ok: false, error: "no_email", message: "ללקוח אין כתובת מייל" };
+        var now = Core.ymdhm(new Date());
+        var tasks = upsertRows("tasks", items.map(function (t) { return { id: Core.uid("ta"), clientId: c.id, sessionId: sm.sessionId || "", text: t, done: "false", shared: "true", source: "homework", createdAt: now }; }));
+        upsertRows("outbox", [{ id: Core.uid("ob"), clientId: c.id, template: "homework", sessionId: sm.sessionId || "", taskIds: tasks.map(function (t) { return t.id; }).join(","), sendAt: req.sendAt, status: "scheduled", createdAt: now }]);
+      }
+      upsertRows("summaries", [{ id: sm.id, hwState: req.skip ? "skipped" : "approved" }]);
+      audit("admin", "homework " + (req.skip ? "skipped" : "approved"), sm.clientId);
+      return { ok: true };
+    });
+  },
+  // "Handled" on the today screen
+  dismissAlert: function (req) {
+    if (!/^(pf|lc)_[A-Za-z0-9_-]+$/.test(String(req.key))) return { ok: false, error: "key" };
+    return withLock(function () { upsertRows("outbox", [{ id: "dz_" + req.key, status: "dismissed", createdAt: Core.ymdhm(new Date()) }]); return { ok: true }; });
+  },
+  // Example of the automatic e-mails, only to the owner, with made-up details.
+  sendSample: function () {
+    var st = Core.settingsOf(loadDb()), to = Session.getEffectiveUser().getEmail(), d = new Date();
+    var date = Core.ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) + "T17:00", client = { name: "ישראלי ישראל" };
+    [["meeting", { session: { date: date, location: "פגישה מקוונת" } }], ["homework", { account: { nextSession: { date: date } }, tasks: [{ text: "לקרוא עשרה עמודים מהספר", url: st.siteUrl + "/done/" }, { text: "לרשום שלושה רעיונות", url: st.siteUrl + "/done/" }] }]].forEach(function (x) {
+      var r = EmailTemplates.render(x[0], Object.assign({ st: st, client: client }, x[1]));
+      MailApp.sendEmail({ to: to, subject: "[דוגמה] " + r.subject, htmlBody: r.html, name: st.coachName || "", body: "לצפייה בהודעה יש לפתוח אותה בתצוגת HTML." });
+    });
+    return { ok: true, to: to };
+  },
+
   approveBooking: function (req) {
     return withLock(function () {
       var b = Core.byId(readTable("bookings"), req.id);
@@ -2151,8 +2325,12 @@ function busyIntervals(from, to) {
 
 function syncCalendarJob() {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(5000)) return;
-  try { _tableCache = {}; syncCalendar(); } finally { lock.releaseLock(); }
+  if (lock.tryLock(5000)) {
+    try { _tableCache = {}; syncCalendar(); }
+    catch (e) { audit("system", "sync_error", String(e.message || e)); }
+    finally { lock.releaseLock(); }
+  }
+  mailJob();
 }
 
 // Google Calendar -> system. (System -> Calendar happens when sessions are saved.)
@@ -2373,6 +2551,11 @@ function buildEmail(template, clientId, opts) {
     ctx.validity = opts.validity || (hours >= 48 ? Math.round(hours / 24) + " ימים" : hours + " שעות");
   }
   if (opts.sessionId) ctx.session = Core.byId(d.sessions, opts.sessionId);
+  if (template === "homework") {
+    ctx.tasks = openHomework(d, opts.taskIds, clientId).map(function (t) {
+      return { text: t.text, url: String(st.siteUrl || "").replace(/\/$/, "") + "/done/?t=" + encodeURIComponent(sign({ r: "task", c: clientId, id: t.id, exp: Date.now() + 90 * 864e5 })) };
+    });
+  }
   if (template === "summary") {
     ctx.summary = (d.summaries || []).filter(function (s) { return s.sessionId === opts.sessionId || s.id === opts.summaryId; })[0] || {};
     if (!ctx.session && ctx.summary.sessionId) ctx.session = Core.byId(d.sessions, ctx.summary.sessionId);
@@ -2394,6 +2577,7 @@ function sendTemplate(template, clientId, opts) {
     if (pdf.length > 15 * 1024 * 1024) throw new Error("קובץ ה-PDF גדול מדי");
     mail.attachments = [Utilities.newBlob(pdf, "application/pdf", r.subject.replace(/[\\/:*?"<>|]/g, "_") + ".pdf")];
   }
+  if (template === "summary" && opts.pdfFileId) mail.attachments = [DriveApp.getFileById(opts.pdfFileId).getBlob().setName(r.subject.replace(/[\\/:*?"<>|]/g, "_") + ".pdf")];
   MailApp.sendEmail(mail);
   var logId = Core.uid("em"), kept = saveEmailBody(logId, r.html);
   upsertRows("email_log", [{ id: logId, clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.intro || opts.note || "").slice(0, 2000), hasBody: kept ? "true" : "" }]);
@@ -2419,6 +2603,113 @@ function readEmailBody(id) {
   if (!s || !id) return "";
   var cell = s.getRange("A:A").createTextFinder(String(id)).matchEntireCell(true).findNext();
   return cell ? String(s.getRange(cell.getRow(), 2).getValue() || "").replace(/^'/, "") : "";
+}
+
+// ======================================================================= scheduled e-mails
+function badSendTime(v) {
+  var d = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(v)) ? Core.toDate(v) : null;
+  if (!d || isNaN(d) || d.getTime() < Date.now() || d.getTime() > Date.now() + 366 * 864e5) return { ok: false, error: "time", message: "צריך לבחור מועד עתידי" };
+  if (Core.quietTime(d)) return { ok: false, error: "quiet", message: "המועד יוצא בשבת או בחג. צריך לבחור מועד אחר" };
+  return null;
+}
+function summaryStamp(s) {
+  return hex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify([s.points || "", s.decisions || "", s.homework || "", s.text || ""]), Utilities.Charset.UTF_8));
+}
+function openHomework(d, ids, clientId) {
+  var want = String(ids || "").split(",");
+  return (d.tasks || []).filter(function (t) { return want.indexOf(t.id) !== -1 && t.clientId === clientId && !Core.bool(t.done); });
+}
+function closeQueued(q, status, reason) {
+  if (q.pdfFileId) { try { DriveApp.getFileById(q.pdfFileId).setTrashed(true); } catch (e) {} }
+  upsertRows("outbox", [{ id: q.id, status: status, error: reason || "", closedAt: Core.ymdhm(new Date()) }]);
+}
+// Why a waiting e-mail should not go out any more ("" = send it).
+function staleReason(q, d, now) {
+  var c = Core.byId(d.clients, q.clientId);
+  if (!c) return "הלקוח כבר לא במערכת";
+  var acc = Core.clientAccount(d, c.id, now), s = q.sessionId ? Core.byId(d.sessions, q.sessionId) : null;
+  if (q.template === "payment" && acc.balance <= 0.5) return "היתרה כבר שולמה";
+  if (q.template === "reminder" && acc.nextSession) return "כבר נקבעה פגישה הבאה";
+  if (q.template === "invite" && (s || q.sessionId) && (!s || s.status !== "planned" || Core.toDate(s.date) < now)) return "הפגישה בוטלה או כבר עברה";
+  if (q.template === "homework" && !openHomework(d, q.taskIds, c.id).length) return "כל המשימות בוצעו";
+  if (q.template === "summary") {
+    var sm = d.summaries.filter(function (x) { return x.sessionId === q.sessionId; })[0];
+    if (!sm || summaryStamp(sm) !== q.stamp) return "הסיכום השתנה אחרי התזמון. צריך לתזמן אותו מחדש";
+  }
+  return "";
+}
+// Runs every 15 minutes, after the calendar sync. Holds everything on Shabbat and yom tov.
+function mailJob() {
+  var now = new Date();
+  if (Core.quietTime(now)) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return;
+  try {
+    _tableCache = {};
+    // stopped in the middle last time: it may have been sent, so it is never sent again by itself
+    readTable("outbox").filter(function (q) { return q.status === "sending"; }).forEach(function (q) { closeQueued(q, "failed", "השליחה נקטעה, לא ברור אם המייל יצא"); tellQueued(q, "השליחה נקטעה, ולא ברור אם המייל יצא. כדאי לבדוק ב-Gmail בתיקיית נשלחו."); });
+    var nowStr = Core.ymdhm(now);
+    readTable("outbox").filter(function (q) { return q.status === "scheduled" && q.sendAt && q.sendAt <= nowStr; }).slice(0, 15).forEach(function (q) {
+      if (MailApp.getRemainingDailyQuota() < 2) return;
+      var why = staleReason(q, loadDb(), now);
+      if (why) { closeQueued(q, "skipped", why); if (q.template !== "homework") tellQueued(q, "המייל לא נשלח: " + why + "."); return; }
+      sendOnce(q, { sessionId: q.sessionId, intro: q.intro, greeting: q.greeting, pdfFileId: q.pdfFileId, taskIds: q.taskIds });
+    });
+    meetingReminders(now);
+  } finally { lock.releaseLock(); }
+}
+// Marked before sending: a crash can lose one e-mail, never send it twice.
+function sendOnce(q, opts) {
+  upsertRows("outbox", [Object.assign({}, q, { status: "sending" })]);
+  SpreadsheetApp.flush();
+  try {
+    var r = sendTemplate(q.template, q.clientId, opts);
+    if (!r.ok) throw new Error(r.error === "no_email" ? "ללקוח אין כתובת מייל" : r.error);
+    closeQueued(q, "sent", "");
+  } catch (e) {
+    closeQueued(q, "failed", String(e.message || e));
+    tellQueued(q, "המייל לא נשלח: " + String(e.message || e));
+  }
+}
+function tellQueued(q, text) {
+  var c = Core.byId(readTable("clients"), q.clientId) || {};
+  notifyAdmin((EmailTemplates.TYPES[q.template] || "מייל") + " - " + (c.name || ""), text);
+}
+function meetingReminders(now) {
+  var d = loadDb();
+  if (!Core.bool(Core.settingsOf(d).autoMeetingReminders)) return;
+  var sent = {}; d.outbox.forEach(function (q) { sent[q.id] = true; });
+  d.sessions.forEach(function (s) {
+    if (s.status !== "planned" || !s.clientId || String(s.date).length < 16) return;
+    var start = Core.toDate(s.date), left = start - now;
+    if (left < 2 * 36e5 || left > 5 * 864e5 || now < Core.meetingReminderTime(s.date)) return;
+    var c = Core.byId(d.clients, s.clientId), id = "mr_" + s.id + "_" + String(s.date).replace(/\D/g, "");
+    if (!c || !c.email || c.status === "inactive" || sent[id] || MailApp.getRemainingDailyQuota() < 2) return;
+    sendOnce({ id: id, clientId: c.id, template: "meeting", sessionId: s.id, sendAt: Core.ymdhm(now), createdAt: Core.ymdhm(now) }, { sessionId: s.id });
+  });
+}
+// To the owner only: payment requests with no payment, and clients who stopped coming. Once for each case.
+function followUpMails(d, st, now, accs) {
+  if (Core.quietTime(now)) return;
+  var known = {}; d.outbox.forEach(function (q) { known[q.id] = true; });
+  var fresh = function (x) { return !known[x.key] && !known["dz_" + x.key]; };
+  var app = String(st.siteUrl || "").replace(/\/$/, "") + "/app/", esc = Core.escapeHtml, cell = 'style="padding:7px 10px;border-bottom:1px solid #eee5d6;"';
+  var name = function (c) { return '<a href="' + esc(app + "#biz/client/" + c.id) + '" style="color:#9a7432;font-weight:bold;">' + esc(c.name) + '</a>'; };
+  var phone = function (c) { return c.phone ? '<a dir="ltr" href="tel:' + esc(String(c.phone).replace(/[^\d+]/g, "")) + '">' + esc(c.phone) + '</a>' : ""; };
+  var send = function (list, subject, open, row) {
+    if (!list.length) return;
+    notifyAdminHtml(subject, "<p>" + open + '</p><table style="border-collapse:collapse;margin:8px 0 14px;">' + list.map(function (x) {
+      return "<tr>" + row(x).map(function (v) { return "<td " + cell + ">" + v + "</td>"; }).join("") + "</tr>"; }).join("") + "</table>");
+    withLock(function () { upsertRows("outbox", list.map(function (x) { return { id: x.key, clientId: x.client.id, status: "notified", createdAt: Core.ymdhm(now) }; })); });
+  };
+  var unpaid = Core.unpaidRequests(accs, d.payments, readTable("email_log"), Core.num(st.paymentFollowDays) || 10, now).filter(fresh);
+  send(unpaid, unpaid.length === 1 ? unpaid[0].client.name + " עדיין לא שילם" : unpaid.length + " לקוחות עדיין לא שילמו",
+    "נשלחה בקשת תשלום, ומאז לא נרשם תשלום במערכת:", function (x) {
+      return [name(x.client), "<b>" + Core.fmtMoney(x.balance) + "</b>", "המייל נשלח ב-" + Core.fmtDate(x.sentAt) + " (לפני " + x.days + " ימים)", phone(x.client)]; });
+  var lost = Core.lostClients(accs, Core.num(st.lostClientDays) || 21, now).filter(fresh);
+  send(lost, lost.length === 1 ? "כדאי להתקשר ל" + lost[0].client.name : lost.length + " לקוחות שלא היו זמן רב",
+    "לא הייתה פגישה כבר זמן, ואין פגישה הבאה ביומן. אולי כדאי להתקשר ולשאול מה שלומם:", function (x) {
+      return [name(x.client), "פגישה אחרונה: " + Core.fmtDate(x.last) + " (לפני " + x.days + " ימים)", phone(x.client)]; });
 }
 
 function notifyAdmin(subject, text) {
@@ -2490,6 +2781,7 @@ function dailyJob() {
   var awaiting = 0;
   accs.forEach(function (a) { awaiting += a.awaiting.length; });
   if (awaiting) digest.push("• " + awaiting + " פגישות ממתינות לאישור סטטוס");
+  try { followUpMails(d, st, now, accs); } catch (e) { audit("system", "follow_up_error", String(e.message || e)); }
   try { monthlyAdminMails(d, st, now, accs); } catch (e) { audit("system", "monthly_mail_error", String(e.message || e)); }
   // Automatic "let's book the next session" reminders (off by default).
   if (Core.bool(st.autoReminders)) {

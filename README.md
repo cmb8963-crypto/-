@@ -17,7 +17,8 @@ shared/core.js             חישובים: סלים, חובות, יעדים, ת�
 shared/email-templates.js  6 תבניות המייל המעוצבות
 shared/api.js              תקשורת עם השרת + מצב הדגמה (?demo=1)
 shared/config.js           כתובת השרת (Web app URL)
-app/                       מסך הניהול (today.js, recorder.js, business.js, family.js, importers.js, ui.js, app.js)
+app/                       מסך הניהול (today.js, recorder.js, summary-editor.js, mailer.js, business.js, family.js, importers.js, ui.js, app.js)
+done/                      הדף שנפתח כשלקוח לוחץ "עשיתי" במייל שיעורי הבית
 app/vendor/                SheetJS ו-pdf.js, מאוחסנים באתר עצמו
 portal/                    האזור האישי ללקוח
 apps-script/src/Server.js  השרת (Apps Script)

@@ -165,7 +165,7 @@ var DemoBackend = (function () {
       case "adminLogin": case "adminInit": return ok({ token: "demo" });
       case "bootstrap":
         var out = JSON.parse(JSON.stringify(d));
-        out.meta = { notebook: "true", rootFolderUrl: "", dbUrl: "", account: "מצב הדגמה", lastSync: "" };
+        out.meta = { notebook: "true", outbox: "true", rootFolderUrl: "", dbUrl: "", account: "מצב הדגמה", lastSync: "" };
         return ok({ db: out });
       case "upsert":
         var rows = upsert(d, req.table, Array.isArray(req.rows) ? req.rows : [req.row]);
@@ -214,6 +214,19 @@ var DemoBackend = (function () {
           save(d); return ok({ to: c.email, demo: true });
         }
         return ok({ subject: r.subject, html: r.html, to: c.email });
+      case "scheduleEmail":
+        d.outbox = d.outbox || []; d.outbox.push({ id: C.uid("ob"), clientId: req.clientId, template: req.template, sessionId: req.sessionId || "", sendAt: req.sendAt, status: "scheduled" }); save(d); return ok();
+      case "outboxMove": C.byId(d.outbox, req.id).sendAt = req.sendAt; save(d); return ok();
+      case "outboxCancel": C.byId(d.outbox, req.id).status = "cancelled"; save(d); return ok();
+      case "dismissAlert": (d.outbox = d.outbox || []).push({ id: "dz_" + req.key, status: "dismissed" }); save(d); return ok();
+      case "sendSample": return ok({ to: "הדגמה (לא נשלח באמת)" });
+      case "homeworkApprove":
+        var hs = C.byId(d.summaries, req.summaryId); hs.hwState = req.skip ? "skipped" : "approved";
+        if (!req.skip) {
+          req.items.forEach(function (t) { d.tasks.push({ id: C.uid("ta"), clientId: hs.clientId, sessionId: hs.sessionId, text: t, done: "false", shared: "true", source: "homework", createdAt: C.ymdhm(new Date()) }); });
+          (d.outbox = d.outbox || []).push({ id: C.uid("ob"), clientId: hs.clientId, template: "homework", sessionId: hs.sessionId, sendAt: req.sendAt, status: "scheduled" });
+        }
+        save(d); return ok();
       case "approveBooking":
         var b = C.byId(d.bookings, req.id);
         if (req.decline) { b.status = "declined"; save(d); return ok(); }

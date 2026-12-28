@@ -142,6 +142,9 @@ var Core = (function () {
     availability: [],              // [{day:0-6, from:"09:00", to:"13:00", location:"בית שמש"}]
     reminderAfterDays: 10,
     autoReminders: false,
+    autoMeetingReminders: false,   // e-mail to the client 24 hours before each planned meeting
+    paymentFollowDays: 10,         // the owner is told when a payment request had no payment after this many days
+    lostClientDays: 21,            // ...and when an active client had no meeting for this long and none is booked
     shareRecordingsWithClient: true,
     familyIncludeBusiness: true,   // business net profit flows into the family budget
     paymentIntro: "תודה על הדרך המשותפת שלנו! זו תזכורת קטנה על יתרה פתוחה לתשלום.",   // opening text of the payment reminder (editable)
@@ -957,6 +960,58 @@ var Core = (function () {
     return gematria(day) + " " + name;
   }
 
+  // ---------------------------------------------------------------- mail times
+  // Shabbat and yom tov (as kept in Israel)
+  function restDay(d) {
+    if (d.getDay() === 6) return true;
+    var f = fixedFromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()), y = d.getFullYear() + 3760;
+    return [y, y + 1].some(function (h) {
+      return [[7, 1], [7, 2], [7, 10], [7, 15], [7, 22], [1, 15], [1, 21], [3, 6]].some(function (x) { return fixedFromHeb(h, x[0], x[1]) === f; });
+    });
+  }
+  // No e-mails go out from the afternoon before Shabbat / yom tov until the night it ends.
+  function quietTime(d) {
+    var next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    return (restDay(d) && d.getHours() < 21) || (d.getHours() >= 15 && restDay(next));
+  }
+  function atMorning(d, days) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 8, 30); }
+  // Homework reminder: the morning 3 days after the meeting, or the day before the next one when that is sooner.
+  function homeworkTime(held, next, now) {
+    var t = atMorning(toDate(held), 3), end = next ? toDate(next) : null;
+    if (end && t >= atMorning(end, 0)) t = atMorning(end, -1);
+    if (t <= now) t = atMorning(now, 1);
+    var fwd = t; while (quietTime(fwd)) fwd = atMorning(fwd, 1);
+    if (!end || fwd < end) return fwd;
+    while (quietTime(t)) t = atMorning(t, -1);
+    return t > now ? t : fwd;
+  }
+  // Meeting reminder: 24 hours before; when that is Shabbat / yom tov, the last weekday time before it.
+  function meetingReminderTime(start) {
+    var t = new Date(toDate(start).getTime() - 864e5);
+    while (quietTime(t)) t = new Date(t.getTime() - 18e5);
+    return t;
+  }
+  // Clients who got a payment request at least `days` ago and have paid nothing since.
+  function unpaidRequests(accs, payments, log, days, now) {
+    return accs.map(function (a) {
+      if (a.balance <= 0.5) return null;
+      var last = log.filter(function (l) { return l.clientId === a.client.id && l.template === "payment"; })
+        .sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); })[0];
+      var age = last ? (now - toDate(last.date)) / 864e5 : 0;
+      if (!last || age < days || age > 90) return null;
+      if ((payments || []).some(function (p) { return p.clientId === a.client.id && String(p.date).slice(0, 10) >= String(last.date).slice(0, 10); })) return null;
+      return { key: "pf_" + last.id, client: a.client, balance: a.balance, sentAt: last.date, days: Math.floor(age) };
+    }).filter(Boolean);
+  }
+  // Active clients who had no meeting for `days` and have none booked.
+  function lostClients(accs, days, now) {
+    return accs.map(function (a) {
+      if (a.client.status !== "active" || a.nextSession || !a.lastHeld) return null;
+      var age = (now - toDate(a.lastHeld.date)) / 864e5;
+      return age >= days && age <= 120 ? { key: "lc_" + a.lastHeld.id, client: a.client, last: a.lastHeld.date, sessionId: a.lastHeld.id, days: Math.floor(age) } : null;
+    }).filter(Boolean);
+  }
+
   function escapeHtml(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
@@ -965,6 +1020,7 @@ var Core = (function () {
 
   return {
     SESSION_STATUS: SESSION_STATUS, CONSUMING: CONSUMING, PAY_METHODS: PAY_METHODS, PRICING_MODELS: PRICING_MODELS,
+    restDay: restDay, quietTime: quietTime, homeworkTime: homeworkTime, meetingReminderTime: meetingReminderTime, unpaidRequests: unpaidRequests, lostClients: lostClients,
     UNIT_TYPES: UNIT_TYPES, PACKAGE_PRESETS: PACKAGE_PRESETS, SESSION_PRICES: SESSION_PRICES, priceList: priceList,
     packageName: packageName, effectiveRate: effectiveRate, BUSINESS_EXPENSE_CATS: BUSINESS_EXPENSE_CATS, businessCats: businessCats,
     FAMILY_GROUPS: FAMILY_GROUPS, DEFAULT_FAMILY_CATEGORIES: DEFAULT_FAMILY_CATEGORIES, DEFAULT_FAMILY_RULES: DEFAULT_FAMILY_RULES,

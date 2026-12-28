@@ -9,7 +9,7 @@ import re, sys, time, pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
 version = sys.argv[1] if len(sys.argv) > 1 else time.strftime("%Y%m%d%H%M")
 pattern = re.compile(r'((?:src|href)=")((?!https?:|//)[^"?#]+\.(?:js|css))(?:\?v=[^"]*)?(")')
-for page in ["app/index.html", "portal/index.html"]:
+for page in ["app/index.html", "portal/index.html", "done/index.html"]:
     path = root / page
     text = path.read_text(encoding="utf-8")
     new = pattern.sub(lambda m: m.group(1) + m.group(2) + "?v=" + version + m.group(3), text)

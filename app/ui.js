@@ -232,7 +232,19 @@ var UI = (function () {
     return rows.map(function (r) { return r.map(function (c) { c = String(c == null ? "" : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(","); }).join("\n");
   }
 
-  return { safeUrl: safeUrl, h: h, raw: raw, fmt: fmt, $: $, $$: $$, setHtml: setHtml, toast: toast, modal: modal, confirm: confirmBox,
+  // ------------------------------------------------------------ mascot (the compass from the logo)
+  function mascot(size, mood) {
+    var s = size || 56;
+    return h`<svg class="tz-mascot ${mood || ""}" width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" fill="#fff" stroke="var(--border,#E8DDCB)" stroke-width="1.5"></circle>
+      <path d="M50.5 20.5 A22 22 0 1 1 41 12.4" fill="none" stroke="#1d2b3a" stroke-width="4.2" stroke-linecap="round"></path>
+      <path d="M17 31 L44 20 L35 46 L31.5 35 Z" fill="#c69a4a"></path>
+      <path d="M17 31 L44 20 L31.5 35 Z" fill="#1d2b3a"></path>
+      <circle cx="47.5" cy="15.5" r="3.6" fill="#c69a4a"></circle>
+    </svg>`;
+  }
+
+  return { mascot: mascot, safeUrl: safeUrl, h: h, raw: raw, fmt: fmt, $: $, $$: $$, setHtml: setHtml, toast: toast, modal: modal, confirm: confirmBox,
     formData: formData, options: options, fileToBase64: fileToBase64, loadScript: loadScript, hebDate: hebDate, when: when,
     statusBadge: statusBadge, money: money, bar: bar, barChart: barChart, ring: ring, download: download, toCsv: toCsv };
 })();
