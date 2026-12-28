@@ -523,6 +523,7 @@
         <div class="row">${C.bool(sm.shared) ? h`<span class="badge good">משותף עם הלקוח</span>` : h`<span class="badge">פרטי</span>`}${sm.sentAt ? h`<span class="badge info">נשלח ${C.fmtDate(sm.sentAt)}</span>` : ""}
         ${UI.safeUrl(sm.docUrl) ? h`<a class="btn btn-ghost btn-xs" href="${UI.safeUrl(sm.docUrl)}" target="_blank" rel="noopener">מסמך ב-Drive</a>` : ""}
         ${UI.safeUrl(sm.recordingUrl) ? h`<a class="btn btn-ghost btn-xs" href="${UI.safeUrl(sm.recordingUrl)}" target="_blank" rel="noopener">🎧 הקלטה</a>` : ""}
+        <button class="btn btn-outline btn-xs" data-act="sumEdit" data-id="${sm.id}">🎙 עריכה עם ${App.settings().assistantName || "העוזר"}</button>
         <button class="btn btn-outline btn-xs" data-act="summary" data-session="${sm.sessionId}">עריכה</button>
         <button class="btn btn-primary btn-xs" data-act="email" data-client="${c.id}" data-template="summary" data-session="${sm.sessionId}">✉ שליחה ללקוח</button></div></div>
         <div class="grid grid-3">

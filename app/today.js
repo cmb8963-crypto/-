@@ -2,7 +2,7 @@
  * Stage 1 of the personal meeting assistant (see docs/ASSISTANT-PLAN.md). */
 (function () {
   "use strict";
-  var C = Core, h = UI.h, raw = UI.raw;
+  var C = Core, h = UI.h, raw = UI.raw, mascot = UI.mascot;
   var Pages = window.Pages = window.Pages || {};
   var Actions = window.Actions = window.Actions || {};
   var ui = { day: "", focus: "", drawer: "", briefOpen: "" };
@@ -61,18 +61,6 @@
     var recorded = list.filter(function (s) { return Recorder.isFor(s); })[0];
     if (recorded) return recorded;
     return list.filter(function (s) { return s.status === "planned" && endOf(s) > now; })[0] || list[0] || null;
-  }
-
-  // ---------------------------------------------------------------- mascot (the compass from the logo)
-  function mascot(size, mood) {
-    var s = size || 56;
-    return h`<svg class="tz-mascot ${mood || ""}" width="${s}" height="${s}" viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="32" r="29" fill="#fff" stroke="var(--border,#E8DDCB)" stroke-width="1.5"></circle>
-      <path d="M50.5 20.5 A22 22 0 1 1 41 12.4" fill="none" stroke="#1d2b3a" stroke-width="4.2" stroke-linecap="round"></path>
-      <path d="M17 31 L44 20 L35 46 L31.5 35 Z" fill="#c69a4a"></path>
-      <path d="M17 31 L44 20 L31.5 35 Z" fill="#1d2b3a"></path>
-      <circle cx="47.5" cy="15.5" r="3.6" fill="#c69a4a"></circle>
-    </svg>`;
   }
 
   // ---------------------------------------------------------------- page

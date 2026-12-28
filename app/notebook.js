@@ -81,9 +81,12 @@ var Notebook = (function () {
     var me = box;
     box.m = UI.modal({ title: "סיכום בנוטבוק - " + c.name + (s ? " · " + C.fmtDate(s.date) : ""), wide: true, noFocus: true, body: h`<div class="nb" id="nbBox"></div>`, onClose: function () { if (box === me) box = null; } });
     box.m.el.addEventListener("input", function (e) { if (e.target.id === "nbFind") { box.q = e.target.value; UI.setHtml(box.m.$("#nbList"), choices()); } });
+    box.m.el.addEventListener("paste", function (e) { if (e.target.id === "nbSum") SummaryEditor.pasteInto(e.target, e); });
     if (c.notebookId) send(sessionId); else loadList();
     draw();
   }
+  function saved(sessionId) { return (App.db.summaries || []).filter(function (m) { return m.sessionId === sessionId; })[0]; }
+  function written(m) { return !!m && ["points", "decisions", "homework", "text"].some(function (k) { return String(m[k] || "").trim(); }); }
   async function loadList() {
     var me = box;
     try { var r = await bridge("list"); me.list = r.notebooks; } catch (e) { me.err = String(e.message || e); }
@@ -137,7 +140,7 @@ var Notebook = (function () {
         <div class="row"><button class="btn btn-outline" data-act="nbCopy">1. העתקת הבקשה</button><a class="btn btn-primary" href="${href(c.notebookId)}" target="_blank" rel="noopener">2. פתיחת המחברת</a></div>
         <p class="small muted">בנוטבוק מדביקים את הבקשה. לא ללחוץ שם על 👍 או 👎, כי אז אנשים מטעם גוגל יכולים לקרוא את התוכן.</p>
         <h4>3. הדבקת הסיכום מהנוטבוק</h4><textarea id="nbSum" rows="7" aria-label="הסיכום מהנוטבוק" placeholder="להדביק כאן את הסיכום">${pasted}</textarea>
-        <div class="row"><button class="btn btn-primary" data-act="nbSave">שמירה בתיק הלקוח</button><span class="small muted">נשמר כטיוטה פרטית. נשלח ללקוח רק אחרי שתאשר.</span></div>` : ""}`);
+        <div class="row"><button class="btn btn-primary" data-act="nbSave">שמירה ומעבר לעריכה</button>${written(saved(box.sessionId)) ? h`<button class="btn btn-outline" data-act="nbEdit">לעריכת הסיכום השמור</button>` : ""}<span class="small muted">נשמר כטיוטה פרטית. נשלח ללקוח רק אחרי שתאשר.</span></div>` : ""}`);
   }
 
   async function connect(nb) {
@@ -176,15 +179,18 @@ var Notebook = (function () {
     var txt = box.m.$("#nbSum").value.trim();
     if (!txt) { UI.toast("קודם להדביק את הסיכום", true); return; }
     if (txt.length > 45000) { UI.toast("הסיכום ארוך מדי לשמירה", true); return; }
-    var id = box.sessionId, old = (App.db.summaries || []).filter(function (m) { return m.sessionId === id; })[0];
-    if (old && String(old.text || "").trim() && old.text !== txt && !(await UI.confirm("כבר יש סיכום", "לפגישה הזאת כבר נשמר סיכום מהנוטבוק. להחליף אותו?", "החלפה", true))) return;
+    var id = box.sessionId, old = saved(id), parts = Object.assign(SummaryEditor.split(txt), { text: "" });
+    if (written(old) && !(await UI.confirm("כבר יש סיכום", "לפגישה הזאת כבר נשמר סיכום. להחליף אותו במה שהודבק עכשיו?", "החלפה", true))) return;
     t.disabled = true;
     var first = rows(id)[0], s = C.byId(App.db.sessions, id) || {};
-    var row = old ? { id: old.id, text: txt } : { id: C.uid("sm"), sessionId: id, clientId: first.clientId, date: s.date || first.startedAt, shared: "false", text: txt };
+    var row = old ? Object.assign({ id: old.id, shared: "false" }, parts) : Object.assign({ id: C.uid("sm"), sessionId: id, clientId: first.clientId, date: s.date || first.startedAt, shared: "false" }, parts);
     var ok = await App.save("summaries", [row], { msg: "הסיכום נשמר כטיוטה בתיק הלקוח" });
     t.disabled = false;
-    if (ok && box) box.m.close();
+    if (!ok) return;
+    if (box) box.m.close();
+    SummaryEditor.open(row.id);
   };
+  A.nbEdit = function () { var m = saved(box.sessionId); box.m.close(); SummaryEditor.open(m.id); };
 
   // ---------------------------------------------------------------- parts shown elsewhere
   function button(sessionId, small) {
