@@ -119,6 +119,8 @@ var Notebook = (function () {
     return "סכם את ההקלטה החדשה שבמחברת: " + names.join(", ") + ".\n" + styles()[box.style].text +
       "\nהיעזר גם בפגישות הקודמות שבמחברת: מה התקדם מאז הפגישה הקודמת, ומה נשאר פתוח.\nכתוב בעברית, ורק דברים שנאמרו בפגישות.";
   }
+  // the notebook's answer when no source is ticked there, pasted by mistake as if it were the summary
+  function refused(t) { return t.length < 900 && !/^\s*[-•*]\s/m.test(t) && /מקורות[^.\n]{0,80}\s(אינם|אינו|לא)\s+(מסומנ|מסומן|נבחר|פעיל)/.test(t); }
   function draw() {
     if (App.db && location.hash === "#biz/today" && !/INPUT|TEXTAREA/.test((document.activeElement || {}).tagName || "")) App.render();
     if (!box) return;
@@ -131,6 +133,7 @@ var Notebook = (function () {
     var ready = rows(box.sessionId).every(function (r) { return r.notebookState === "ACTIVE"; });
     if (ready && !w.busy && !box.sources && !box.loading) loadSources();
     var mine = {}; rows(box.sessionId).forEach(function (r) { mine[r.notebookSource] = true; });
+    var usable = (box.sources || []).filter(function (s) { return s.state !== "FAILED"; }).length;
     UI.setHtml(el, h`<div class="row"><h4>המחברת: ${c.notebookName || c.name}</h4><button class="linkish small" data-act="nbChange">החלפת מחברת</button></div>
       ${w.busy ? h`<div class="rec-progress" role="progressbar" aria-label="מעלה"><i></i></div><p class="small muted">${w.text}</p>` : ""}
       ${w.error ? h`<p class="rec-warn">${w.error}</p><div class="row"><button class="btn btn-outline btn-sm" data-act="nbRetry">לנסות שוב</button></div>` : ""}
@@ -138,6 +141,7 @@ var Notebook = (function () {
         <h4>איזה סגנון סיכום?</h4><div class="row">${styles().map(function (s, i) { return h`<button class="btn btn-sm ${i === box.style ? "btn-primary" : "btn-outline"}" data-act="nbStyle" data-i="${i}" aria-pressed="${i === box.style}">${s.name}</button>`; })}</div>
         <div class="nb-ask">${ask()}</div>
         <div class="row"><button class="btn btn-outline" data-act="nbCopy">1. העתקת הבקשה</button><a class="btn btn-primary" href="${href(c.notebookId)}" target="_blank" rel="noopener">2. פתיחת המחברת</a></div>
+        ${usable ? h`<div class="nb-check"><b>בנוטבוק, לפני ששולחים:</b> לסמן ✓ ליד "כל המקורות". ליד שורת הכתיבה צריך להופיע <b>${usable === 1 ? "מקור אחד" : usable + " מקורות"}</b>. אם כתוב "0 מקורות", הנוטבוק לא יסכם.</div>` : ""}
         <p class="small muted">בנוטבוק מדביקים את הבקשה. לא ללחוץ שם על 👍 או 👎, כי אז אנשים מטעם גוגל יכולים לקרוא את התוכן.</p>
         <h4>3. הדבקת הסיכום מהנוטבוק</h4><textarea id="nbSum" rows="7" aria-label="הסיכום מהנוטבוק" placeholder="להדביק כאן את הסיכום">${pasted}</textarea>
         <div class="row"><button class="btn btn-primary" data-act="nbSave">שמירה ומעבר לעריכה</button>${written(saved(box.sessionId)) ? h`<button class="btn btn-outline" data-act="nbEdit">לעריכת הסיכום השמור</button>` : ""}<span class="small muted">נשמר כטיוטה פרטית. נשלח ללקוח רק אחרי שתאשר.</span></div>` : ""}`);
@@ -179,6 +183,7 @@ var Notebook = (function () {
     var txt = box.m.$("#nbSum").value.trim();
     if (!txt) { UI.toast("קודם להדביק את הסיכום", true); return; }
     if (txt.length > 45000) { UI.toast("הסיכום ארוך מדי לשמירה", true); return; }
+    if (refused(txt) && !(await UI.confirm("זה לא נראה כמו סיכום", 'הנוטבוק כתב שהמקורות לא מסומנים. צריך לסמן שם ✓ ליד "כל המקורות" ולשלוח את הבקשה שוב. לשמור בכל זאת?', "לשמור בכל זאת", true))) return;
     var id = box.sessionId, old = saved(id), parts = Object.assign(SummaryEditor.split(txt), { text: "" });
     if (written(old) && !(await UI.confirm("כבר יש סיכום", "לפגישה הזאת כבר נשמר סיכום. להחליף אותו במה שהודבק עכשיו?", "החלפה", true))) return;
     t.disabled = true;
