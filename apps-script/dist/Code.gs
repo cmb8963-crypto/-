@@ -2692,7 +2692,8 @@ function meetingReminders(now) {
 function followUpMails(d, st, now, accs) {
   if (Core.quietTime(now)) return;
   var known = {}; d.outbox.forEach(function (q) { known[q.id] = true; });
-  var fresh = function (x) { return !known[x.key] && !known["dz_" + x.key]; };
+  var hidden = Array.isArray(st.waitingHidden) ? st.waitingHidden : [];   // hidden by hand on the today screen
+  var fresh = function (x) { return !known[x.key] && !known["dz_" + x.key] && hidden.indexOf(x.key) === -1; };
   var app = String(st.siteUrl || "").replace(/\/$/, "") + "/app/", esc = Core.escapeHtml, cell = 'style="padding:7px 10px;border-bottom:1px solid #eee5d6;"';
   var name = function (c) { return '<a href="' + esc(app + "#biz/client/" + c.id) + '" style="color:#9a7432;font-weight:bold;">' + esc(c.name) + '</a>'; };
   var phone = function (c) { return c.phone ? '<a dir="ltr" href="tel:' + esc(String(c.phone).replace(/[^\d+]/g, "")) + '">' + esc(c.phone) + '</a>' : ""; };

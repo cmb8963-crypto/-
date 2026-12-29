@@ -873,7 +873,7 @@
   Actions.finishClient = async function (t) {
     var c = App.client(t.dataset.client);
     if (!c) return;
-    if (!(await UI.confirm("סיום תהליך - " + c.name, "הלקוח יסומן כ\"לא פעיל\": לא תופיע יותר התראת חידוש סל, ולא יישלחו אליו תזכורות. כל ההיסטוריה (פגישות, תשלומים, יתרה) נשמרת. אם יחזור - אפשר להחזיר ל\"פעיל\" בפרטי הלקוח, או פשוט לשייך אליו פגישה חדשה.", "סיום התהליך"))) return;
+    if (!(await UI.confirm("סיום תהליך - " + c.name, "הלקוח יסומן כ\"לא פעיל\": לא תופיע יותר התראת חידוש סל, ולא יישלחו אליו תזכורות. כל ההיסטוריה (פגישות, תשלומים, יתרה) נשמרת. אם יחזור - אפשר להחזיר ל\"פעיל\" בפרטי הלקוח, או פשוט לשייך אליו פגישה חדשה." + (c.pricingModel === "monthly" && !c.monthlyEnd ? " שים לב: זה לקוח בתשלום חודשי, וחיובים חודשיים שאחרי הפגישה האחרונה לא ייספרו." : ""), "סיום התהליך"))) return;
     App.save("clients", [{ id: c.id, status: "inactive" }], { msg: c.name + " סומן כמי שסיים את התהליך" });
   };
   Actions.editPackage = function (t) { var p = C.byId(App.db.packages, t.dataset.id); packageForm(p.clientId, p); };

@@ -136,6 +136,7 @@ var App = (function () {
     token = "";
     sessionStorage.removeItem(TOKEN_KEY);
     state.db = null;
+    Chat.reset();
     showGate();
     if (msg) $("#gateErr").textContent = msg;
   }
@@ -158,6 +159,7 @@ var App = (function () {
     UI.setHtml($("#view"), h`<div class="loading"><span class="spinner"></span> טוען נתונים...</div>`);
     var ok = await reload();
     if (!ok) return;
+    Chat.mount();
     bumpIdle();
     if (!location.hash) location.hash = "#biz/dashboard";
     else render();

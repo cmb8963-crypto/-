@@ -105,34 +105,45 @@ var Mailer = (function () {
   A.hwOpen = function (t) { homework(t.dataset.id); };
 
   // ---------------------------------------------------------------- "waiting for you" on the today screen
+  // Rows hidden by hand. Kept in the settings, so they stay hidden on every computer; hiding changes nothing else.
+  var showHidden = false;
+  function hiddenRows() { var v = App.settings().waitingHidden; return Array.isArray(v) ? v : []; }
   function waitingCard() {
     var db = App.db, now = new Date(), st = App.settings(), out = [], seen = {};
     var gone = {}; (db.outbox || []).forEach(function (q) { if (q.status === "dismissed") gone[q.id.slice(3)] = true; });
     var accs = Object.keys(App.accounts()).map(function (k) { return App.accounts()[k]; });
-    var done = on() ? function (x) { return h`<button class="btn btn-ghost btn-xs" data-act="alertDone" data-key="${x.key}">טופל</button>`; } : function () { return ""; };
     (db.recordings || []).forEach(function (r) {
       if (!r.sessionId || seen[r.sessionId] || (now - C.toDate(r.startedAt)) > 30 * 864e5) return;
       seen[r.sessionId] = true;
       var has = (db.summaries || []).some(function (m) { return m.sessionId === r.sessionId && (m.points || m.decisions || m.homework || m.text); });
-      if (!has) out.push(["🎙", r.clientId, "הוקלטה ב-" + C.fmtDate(r.startedAt) + ", עוד אין סיכום", Notebook.button(r.sessionId, true) || h`<a class="btn btn-outline btn-xs" href="#biz/client/${r.clientId}/summaries">לסיכום</a>`]);
+      if (!has) out.push(["🎙", r.clientId, "הוקלטה ב-" + C.fmtDate(r.startedAt) + ", עוד אין סיכום", Notebook.button(r.sessionId, true) || h`<a class="btn btn-outline btn-xs" href="#biz/client/${r.clientId}/summaries">לסיכום</a>`, "rec_" + r.sessionId]);
     });
-    (db.summaries || []).filter(needsApproval).forEach(function (m) { out.push(["📝", m.clientId, "שיעורי בית מחכים לאישור", h`<button class="btn btn-primary btn-xs" data-act="hwOpen" data-id="${m.id}">לאישור</button>`]); });
+    (db.summaries || []).filter(needsApproval).forEach(function (m) { out.push(["📝", m.clientId, "שיעורי בית מחכים לאישור", h`<button class="btn btn-primary btn-xs" data-act="hwOpen" data-id="${m.id}">לאישור</button>`, "hw_" + m.id]); });
     C.unpaidRequests(accs, db.payments, db.email_log || [], C.num(st.paymentFollowDays) || 10, now).filter(function (x) { return !gone[x.key]; }).forEach(function (x) {
-      out.push(["💰", x.client.id, "לא שילם " + x.days + " ימים אחרי בקשת התשלום", h`<button class="btn btn-outline btn-xs" data-act="email" data-client="${x.client.id}" data-template="payment">שליחה חוזרת</button>${done(x)}`]);
+      out.push(["💰", x.client.id, "לא שילם " + x.days + " ימים אחרי בקשת התשלום", h`<button class="btn btn-outline btn-xs" data-act="email" data-client="${x.client.id}" data-template="payment">שליחה חוזרת</button>`, x.key]);
     });
     C.lostClients(accs, C.num(st.lostClientDays) || 21, now).filter(function (x) { return !gone[x.key]; }).forEach(function (x) {
       var tel = String(x.client.phone || "").replace(/[^\d+]/g, "");
-      out.push(["📞", x.client.id, x.days + " ימים בלי פגישה", h`${tel ? h`<a class="btn btn-outline btn-xs" href="tel:${tel}">חיוג</a>` : ""}${done(x)}`]);
+      out.push(["📞", x.client.id, x.days + " ימים בלי פגישה", h`${tel ? h`<a class="btn btn-outline btn-xs" href="tel:${tel}">חיוג</a>` : ""}<button class="btn btn-outline btn-xs" data-act="finishClient" data-client="${x.client.id}">סיים תהליך</button>`, x.key]);
     });
+    var hid = hiddenRows(), open = out.filter(function (x) { return hid.indexOf(x[4]) === -1; }), away = out.filter(function (x) { return hid.indexOf(x[4]) !== -1; });
     if (!out.length) return "";
-    return h`<div class="card" id="waiting"><div class="card-title"><h3>מחכה לך (${out.length})</h3></div><div class="alist wait-list">${out.map(function (x) {
-      return h`<div class="aitem"><span class="who">${x[0]} <a href="#biz/client/${x[1]}">${App.clientName(x[1])}</a></span><span class="when">${x[2]}</span><span class="acts">${x[3]}</span></div>`; })}</div></div>`;
+    var row = function (x, back) {
+      return h`<div class="aitem ${back ? "away" : ""}"><span class="who">${x[0]} <a href="#biz/client/${x[1]}">${App.clientName(x[1])}</a></span><span class="when">${x[2]}</span>
+        <span class="acts">${back ? "" : x[3]}<button class="btn btn-ghost btn-xs" data-act="${back ? "waitShow" : "waitHide"}" data-key="${x[4]}">${back ? "החזרה לרשימה" : "הסתרה"}</button></span></div>`;
+    };
+    return h`<div class="card" id="waiting"><div class="card-title"><h3>מחכה לך (${open.length})</h3>
+        ${away.length ? h`<button class="linkish small" data-act="waitToggle" aria-expanded="${showHidden}">${showHidden ? "סגירת המוסתרות" : "מוסתרות (" + away.length + ")"}</button>` : ""}</div>
+      <div class="alist wait-list">${open.map(function (x) { return row(x); })}${open.length ? "" : h`<p class="small muted">אין כרגע דברים שמחכים.</p>`}${showHidden ? away.map(function (x) { return row(x, true); }) : ""}</div></div>`;
   }
-  A.alertDone = async function (t) {
-    t.disabled = true;
-    var r = await App.call("dismissAlert", { key: t.dataset.key });
-    if (!r.ok) { t.disabled = false; UI.toast(problem(r), true); return; }
-    App.reload();
+  A.waitToggle = function () { showHidden = !showHidden; App.render(); };
+  A.waitHide = function (t) {
+    var key = t.dataset.key;
+    App.setSetting("waitingHidden", hiddenRows().filter(function (k) { return k !== key; }).concat(key).slice(-500)).then(function (ok) { if (ok) UI.toast("השורה הוסתרה"); });
+  };
+  A.waitShow = function (t) {
+    var key = t.dataset.key;
+    App.setSetting("waitingHidden", hiddenRows().filter(function (k) { return k !== key; })).then(function (ok) { if (ok) UI.toast("השורה חזרה לרשימה"); });
   };
 
   // ---------------------------------------------------------------- settings

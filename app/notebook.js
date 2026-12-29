@@ -232,5 +232,5 @@ var Notebook = (function () {
     App.setSetting("summaryStyles", list).then(function (ok) { if (ok) UI.toast("הסגנונות נשמרו"); });
   };
 
-  return { button: button, afterSaved: afterSaved, settingsCard: settingsCard };
+  return { button: button, afterSaved: afterSaved, settingsCard: settingsCard, href: href };
 })();
