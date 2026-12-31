@@ -203,6 +203,18 @@ var Core = (function () {
   var HE_DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
   function monthLabel(mk) { return HE_MONTHS[+mk.slice(5, 7) - 1] + " " + mk.slice(0, 4); }
 
+  // The recordings of one meeting for the client: { list: [{ id, fileId, url }], byHand }.
+  // One that the owner added by hand in the summary (a file, or a link such as a Meet recording) comes in place of the system's own.
+  function meetingRecordings(d, clientId, sessionId) {
+    if (!sessionId) return { list: [], byHand: false };
+    var hand = (d.summaries || []).filter(function (s) { return s.sessionId === sessionId && s.clientId === clientId && /^https?:\/\//i.test(String(s.recordingUrl || "")); })[0];
+    if (hand) return { list: [{ id: "", fileId: hand.recordingFileId || "", url: hand.recordingUrl }], byHand: true };
+    return { byHand: false, list: (d.recordings || []).filter(function (r) { return r.sessionId === sessionId && r.clientId === clientId && r.fileId && r.fileUrl; })
+      .sort(function (a, b) { return String(a.startedAt).localeCompare(String(b.startedAt)) || num(a.part) - num(b.part); })
+      .map(function (r) { return { id: r.id, fileId: r.fileId, url: r.fileUrl }; }) };
+  }
+  // Whether the recording goes out: what was ticked, and when nothing was said - only one that was added by hand.
+  function wantsRecording(v, recs) { return recs.list.length > 0 && (v === undefined || v === null || v === "" ? recs.byHand : bool(v)); }
   function byId(list, id) {
     for (var i = 0; i < (list || []).length; i++) if (list[i].id === id) return list[i];
     return null;
@@ -1027,7 +1039,7 @@ var Core = (function () {
     ACCOUNTS: ACCOUNTS, DEFAULT_SETTINGS: DEFAULT_SETTINGS, HE_MONTHS: HE_MONTHS, HE_DAYS: HE_DAYS,
     uid: uid, num: num, round2: round2, pad: pad, toDate: toDate, ymd: ymd, ymdhm: ymdhm, monthKey: monthKey,
     thisMonth: thisMonth, addMonths: addMonths, daysInMonth: daysInMonth, fmtDate: fmtDate, fmtTime: fmtTime,
-    fmtMoney: fmtMoney, monthLabel: monthLabel, byId: byId, bool: bool, settingsOf: settingsOf,
+    fmtMoney: fmtMoney, monthLabel: monthLabel, byId: byId, bool: bool, meetingRecordings: meetingRecordings, wantsRecording: wantsRecording, settingsOf: settingsOf,
     monthlySessionTarget: monthlySessionTarget, sessionUnits: sessionUnits, sessionsOf: sessionsOf,
     clientAccount: clientAccount, allAccounts: allAccounts, monthlyMonths: monthlyMonths, monthlyOverrides: monthlyOverrides, expensesForMonth: expensesForMonth,
     businessMonth: businessMonth, kpi: kpi, categorize: categorize, classify: classify, isCardBill: isCardBill, matchClientPayments: matchClientPayments, matchTransfers: matchTransfers,

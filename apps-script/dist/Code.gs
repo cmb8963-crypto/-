@@ -207,6 +207,18 @@ var Core = (function () {
   var HE_DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
   function monthLabel(mk) { return HE_MONTHS[+mk.slice(5, 7) - 1] + " " + mk.slice(0, 4); }
 
+  // The recordings of one meeting for the client: { list: [{ id, fileId, url }], byHand }.
+  // One that the owner added by hand in the summary (a file, or a link such as a Meet recording) comes in place of the system's own.
+  function meetingRecordings(d, clientId, sessionId) {
+    if (!sessionId) return { list: [], byHand: false };
+    var hand = (d.summaries || []).filter(function (s) { return s.sessionId === sessionId && s.clientId === clientId && /^https?:\/\//i.test(String(s.recordingUrl || "")); })[0];
+    if (hand) return { list: [{ id: "", fileId: hand.recordingFileId || "", url: hand.recordingUrl }], byHand: true };
+    return { byHand: false, list: (d.recordings || []).filter(function (r) { return r.sessionId === sessionId && r.clientId === clientId && r.fileId && r.fileUrl; })
+      .sort(function (a, b) { return String(a.startedAt).localeCompare(String(b.startedAt)) || num(a.part) - num(b.part); })
+      .map(function (r) { return { id: r.id, fileId: r.fileId, url: r.fileUrl }; }) };
+  }
+  // Whether the recording goes out: what was ticked, and when nothing was said - only one that was added by hand.
+  function wantsRecording(v, recs) { return recs.list.length > 0 && (v === undefined || v === null || v === "" ? recs.byHand : bool(v)); }
   function byId(list, id) {
     for (var i = 0; i < (list || []).length; i++) if (list[i].id === id) return list[i];
     return null;
@@ -1031,7 +1043,7 @@ var Core = (function () {
     ACCOUNTS: ACCOUNTS, DEFAULT_SETTINGS: DEFAULT_SETTINGS, HE_MONTHS: HE_MONTHS, HE_DAYS: HE_DAYS,
     uid: uid, num: num, round2: round2, pad: pad, toDate: toDate, ymd: ymd, ymdhm: ymdhm, monthKey: monthKey,
     thisMonth: thisMonth, addMonths: addMonths, daysInMonth: daysInMonth, fmtDate: fmtDate, fmtTime: fmtTime,
-    fmtMoney: fmtMoney, monthLabel: monthLabel, byId: byId, bool: bool, settingsOf: settingsOf,
+    fmtMoney: fmtMoney, monthLabel: monthLabel, byId: byId, bool: bool, meetingRecordings: meetingRecordings, wantsRecording: wantsRecording, settingsOf: settingsOf,
     monthlySessionTarget: monthlySessionTarget, sessionUnits: sessionUnits, sessionsOf: sessionsOf,
     clientAccount: clientAccount, allAccounts: allAccounts, monthlyMonths: monthlyMonths, monthlyOverrides: monthlyOverrides, expensesForMonth: expensesForMonth,
     businessMonth: businessMonth, kpi: kpi, categorize: categorize, classify: classify, isCardBill: isCardBill, matchClientPayments: matchClientPayments, matchTransfers: matchTransfers,
@@ -1398,7 +1410,8 @@ var EmailTemplates = (function () {
     var body = (d.title ? title(d.title) : "") + blocksHtml(d.main) +
       (!d.homework.length ? "" : d.homeworkApart ? '<div style="width:90px;border-top:2px solid ' + C.gold + ';margin:28px 0 22px;font-size:0;line-height:0;">&nbsp;</div>' + title("שיעורי בית") + blocksHtml(d.homework)
         : blocksHtml([{ type: "h", runs: [{ text: "שיעורי בית" }] }].concat(d.homework))) +
-      (sm.recordingUrl ? button("להקלטת הפגישה", sm.recordingUrl) : "");
+      // only when the owner ticked it for this e-mail
+      (x.recordings || []).map(function (r, i, all) { return button("להקלטת הפגישה" + (all.length > 1 ? " - חלק " + (i + 1) : ""), r.url); }).join("");
     return { subject: "סיכום הפגישה" + (s.date ? " - " + Core.fmtDate(s.date) : ""), html: letterLayout(x.st, d.title || "סיכום הפגישה", body) };
   };
 
@@ -2114,7 +2127,7 @@ var ADMIN_ACTIONS = {
 
   previewEmail: function (req) {
     var r = buildEmail(req.template, req.clientId, req);
-    return { ok: true, subject: r.subject, html: r.html, to: r.to };
+    return { ok: true, subject: r.subject, html: r.html, to: r.to, recordings: r.recordings, withRecording: r.withRecording };
   },
 
   sendEmail: function (req) {
@@ -2134,6 +2147,7 @@ var ADMIN_ACTIONS = {
         var sm = readTable("summaries").filter(function (s) { return s.sessionId === req.sessionId; })[0];
         if (!sm) return { ok: false, error: "not_found", message: "הסיכום לא נמצא" };
         row.stamp = summaryStamp(sm);
+        row.withRecording = req.withRecording === undefined ? "" : String(Core.bool(req.withRecording));
         if (req.pdf) {
           var bytes = Utilities.base64Decode(String(req.pdf));
           if (bytes.length > 15 * 1024 * 1024) throw new Error("קובץ ה-PDF גדול מדי");
@@ -2479,6 +2493,20 @@ function shareWith(file, clientId) {
   if (!c || !c.email) return false;
   try { file.addViewer(String(c.email).trim()); return true; } catch (e) { return false; }
 }
+// Opens the recordings of one meeting to that client's own address, before the e-mail with the links goes out.
+// Returns "" when all is well, or the reason why the e-mail must not be sent.
+function shareRecordings(clientId, sessionId) {
+  var recs = Core.meetingRecordings(loadDb(), clientId, sessionId).list;
+  for (var i = 0; i < recs.length; i++) {
+    if (!recs[i].fileId) continue;     // a link that was pasted by hand: its sharing is not ours
+    var done = false;
+    try { done = shareWith(DriveApp.getFileById(recs[i].fileId), clientId); } catch (e) {}
+    if (!done) return "גוגל לא אפשר לשתף את ההקלטה עם כתובת המייל של הלקוח";
+    if (recs[i].id) upsertRows("recordings", [{ id: recs[i].id, sharedAt: Core.ymdhm(new Date()) }]);
+    audit("admin", "share recording", recs[i].fileId);
+  }
+  return "";
+}
 // One line of a summary: the words marked **like this** become bold.
 function appendMarked(body, line) {
   var parts = String(line).split("**"), p = body.appendParagraph(parts.join("")), t = p.editAsText(), at = 0;
@@ -2559,8 +2587,11 @@ function buildEmail(template, clientId, opts) {
   if (template === "summary") {
     ctx.summary = (d.summaries || []).filter(function (s) { return s.sessionId === opts.sessionId || s.id === opts.summaryId; })[0] || {};
     if (!ctx.session && ctx.summary.sessionId) ctx.session = Core.byId(d.sessions, ctx.summary.sessionId);
+    var recs = Core.meetingRecordings(d, clientId, opts.sessionId || ctx.summary.sessionId);
+    if (Core.wantsRecording(opts.withRecording, recs)) ctx.recordings = recs.list;
   }
   var r = EmailTemplates.render(template, ctx);
+  r.recordings = recs ? recs.list.length : 0; r.withRecording = !!ctx.recordings;
   r.to = c.email || "";
   return r;
 }
@@ -2568,6 +2599,11 @@ function sendTemplate(template, clientId, opts) {
   opts = opts || {};
   var r = buildEmail(template, clientId, opts);
   if (!r.to) return { ok: false, error: "no_email" };
+  if (Core.bool(opts.withRecording) && !r.withRecording) return { ok: false, error: "share", message: "לא נמצאה הקלטה של הפגישה" };
+  if (r.withRecording) {
+    var notShared = shareRecordings(clientId, opts.sessionId);
+    if (notShared) return { ok: false, error: "share", message: notShared };
+  }
   var st = Core.settingsOf(loadDb());
   var mail = { to: r.to, subject: opts.subject || r.subject, htmlBody: r.html, name: st.coachName || "",
     body: "לצפייה בהודעה יש לפתוח אותה בתצוגת HTML." };
@@ -2653,7 +2689,7 @@ function mailJob() {
       if (MailApp.getRemainingDailyQuota() < 2) return;
       var why = staleReason(q, loadDb(), now);
       if (why) { closeQueued(q, "skipped", why); if (q.template !== "homework") tellQueued(q, "המייל לא נשלח: " + why + "."); return; }
-      sendOnce(q, { sessionId: q.sessionId, intro: q.intro, greeting: q.greeting, pdfFileId: q.pdfFileId, taskIds: q.taskIds });
+      sendOnce(q, { sessionId: q.sessionId, intro: q.intro, greeting: q.greeting, pdfFileId: q.pdfFileId, taskIds: q.taskIds, withRecording: q.withRecording });
     });
     meetingReminders(now);
   } finally { lock.releaseLock(); }
@@ -2664,7 +2700,7 @@ function sendOnce(q, opts) {
   SpreadsheetApp.flush();
   try {
     var r = sendTemplate(q.template, q.clientId, opts);
-    if (!r.ok) throw new Error(r.error === "no_email" ? "ללקוח אין כתובת מייל" : r.error);
+    if (!r.ok) throw new Error(r.error === "no_email" ? "ללקוח אין כתובת מייל" : r.message || r.error);
     closeQueued(q, "sent", "");
   } catch (e) {
     closeQueued(q, "failed", String(e.message || e));

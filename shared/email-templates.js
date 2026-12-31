@@ -354,7 +354,8 @@ var EmailTemplates = (function () {
     var body = (d.title ? title(d.title) : "") + blocksHtml(d.main) +
       (!d.homework.length ? "" : d.homeworkApart ? '<div style="width:90px;border-top:2px solid ' + C.gold + ';margin:28px 0 22px;font-size:0;line-height:0;">&nbsp;</div>' + title("שיעורי בית") + blocksHtml(d.homework)
         : blocksHtml([{ type: "h", runs: [{ text: "שיעורי בית" }] }].concat(d.homework))) +
-      (sm.recordingUrl ? button("להקלטת הפגישה", sm.recordingUrl) : "");
+      // only when the owner ticked it for this e-mail
+      (x.recordings || []).map(function (r, i, all) { return button("להקלטת הפגישה" + (all.length > 1 ? " - חלק " + (i + 1) : ""), r.url); }).join("");
     return { subject: "סיכום הפגישה" + (s.date ? " - " + Core.fmtDate(s.date) : ""), html: letterLayout(x.st, d.title || "סיכום הפגישה", body) };
   };
 

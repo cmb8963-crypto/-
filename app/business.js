@@ -1382,6 +1382,8 @@
         <iframe class="email-frame" sandbox="${withNote ? "allow-same-origin" : ""}" title="תצוגה מקדימה"></iframe>
         ${pdf ? h`<h4 style="margin:14px 0 6px">📎 הקובץ המצורף (${pdf.pages.length === 1 ? "עמוד אחד" : pdf.pages.length + " עמודים"})</h4>
           <div class="pdf-pages">${pdf.pages.map(function (p, i) { return h`<img src="${p}" alt="עמוד ${i + 1}">`; })}</div>` : ""}
+        ${template !== "summary" || r.recordings === undefined ? "" : r.recordings ? h`<div class="rec-link"><label class="check"><input type="checkbox" id="emRec" ${r.withRecording ? raw("checked") : ""}> <b>לצרף קישור להקלטה${r.recordings > 1 ? " (" + r.recordings + " חלקים)" : ""}</b></label>
+          <p class="small muted">ההקלטה תיפתח רק לכתובת <span class="ltr">${r.to}</span>. ייתכן שהלקוח יצטרך להיכנס עם הכתובת הזו כדי להאזין.</p></div>` : h`<p class="small muted" style="margin-top:10px">🎧 אין הקלטה שמורה לפגישה הזו.</p>`}
         ${withNote ? h`<label class="check" style="margin-top:10px;display:flex"><input type="checkbox" id="emSaveGreet" checked> לזכור את הפנייה (השם) ללקוח הזה גם במיילים הבאים</label>
           <label class="check" style="margin-top:6px;display:flex"><input type="checkbox" id="emSaveIntro"> לשמור את המשפט הפותח לכל הלקוחות (גם במיילים הבאים)</label>` : ""}
         ${template === "welcome" ? h`<p class="small muted" style="margin-top:8px">הקישור לבחירת סיסמה במייל האמיתי אישי, חתום ותקף לשבוע.</p>` : ""}`,
@@ -1410,6 +1412,16 @@
     function introVal() { return editVal("intro"); }
     var greetShown = null;
     frame.addEventListener("load", function () { if (greetShown === null) greetShown = editVal("greeting"); });
+    var recBox = m.$("#emRec");
+    if (recBox) recBox.addEventListener("change", async function () {
+      // the preview always shows the e-mail exactly as it will be sent
+      var btns = UI.$$("[data-send],[data-schedule]", m.el), want = recBox.checked;
+      recBox.disabled = true; btns.forEach(function (b) { b.disabled = true; });
+      var p = await App.call("previewEmail", { template: template, clientId: clientId, sessionId: sessionId, withRecording: want });
+      recBox.disabled = false; btns.forEach(function (b) { b.disabled = false; });
+      if (p.ok) frame.srcdoc = p.html;
+      else { recBox.checked = !want; UI.toast("לא ניתן לעדכן את המייל: " + Mailer.problem(p), true); }
+    });
     m.$("[data-send]").addEventListener("click", function () { go(this, ""); });
     m.$("[data-schedule]").addEventListener("click", function () { var v = Mailer.chosen(m.el); if (v) go(this, v); });
     async function go(btn, sendAt) {
@@ -1418,7 +1430,7 @@
       if (edited && m.$("#emSaveIntro").checked) App.setSetting(introKey, txt);
       var greet = withNote ? editVal("greeting") : "", greetEdited = greet && greet !== greetShown;
       if (greetEdited && m.$("#emSaveGreet").checked) App.save("clients", [{ id: clientId, greeting: greet }], { toast: false });
-      var res = await App.call(sendAt ? "scheduleEmail" : "sendEmail", { template: template, clientId: clientId, sessionId: sessionId, intro: edited ? txt : "", greeting: greetEdited ? greet : "", pdf: pdf ? pdf.base64 : "", sendAt: sendAt });
+      var res = await App.call(sendAt ? "scheduleEmail" : "sendEmail", { template: template, clientId: clientId, sessionId: sessionId, intro: edited ? txt : "", greeting: greetEdited ? greet : "", pdf: pdf ? pdf.base64 : "", sendAt: sendAt, withRecording: recBox ? recBox.checked : undefined });
       if (!res.ok) { btn.disabled = false; UI.toast((sendAt ? "התזמון נכשל: " : "השליחה נכשלה: ") + Mailer.problem(res), true); return; }
       m.close();
       UI.toast(sendAt ? "המייל תוזמן ל" + UI.when(sendAt) : res.demo ? "במצב הדגמה המייל לא נשלח באמת" : "המייל נשלח ל-" + res.to);

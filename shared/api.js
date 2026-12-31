@@ -205,15 +205,18 @@ var DemoBackend = (function () {
           portalUrl: location.origin + "/portal/?demo=1", bookingUrl: location.origin + "/portal/?demo=1#book", setupUrl: location.origin + "/portal/?demo=1", validity: req.validity, note: req.note, intro: req.intro, greeting: req.greeting };
         if (req.sessionId) ctx.session = C.byId(d.sessions, req.sessionId);
         if (req.template === "summary") ctx.summary = d.summaries.filter(function (s) { return s.sessionId === req.sessionId; })[0] || {};
+        var recs = req.template === "summary" ? C.meetingRecordings(d, req.clientId, req.sessionId) : { list: [] };
+        if (C.wantsRecording(req.withRecording, recs)) ctx.recordings = recs.list;
         var r = EmailTemplates.render(req.template, ctx);
         if (a === "sendEmail") {
+          if (ctx.recordings) (d.recordings || []).forEach(function (x) { if (recs.list.some(function (y) { return y.id === x.id; })) x.sharedAt = C.ymdhm(new Date()); });
           var emId = C.uid("em");
           d.email_bodies = d.email_bodies || {}; d.email_bodies[emId] = r.html;
           d.email_log.push({ id: emId, hasBody: "true", clientId: req.clientId, template: req.template, to: c.email, subject: r.subject, date: C.ymdhm(new Date()), note: req.intro || req.note || "" });
           if (req.template === "summary") d.summaries.forEach(function (s) { if (s.sessionId === req.sessionId) { s.sentAt = C.ymdhm(new Date()); s.shared = "true"; } });
           save(d); return ok({ to: c.email, demo: true });
         }
-        return ok({ subject: r.subject, html: r.html, to: c.email });
+        return ok({ subject: r.subject, html: r.html, to: c.email, recordings: recs.list.length, withRecording: !!ctx.recordings });
       case "scheduleEmail":
         d.outbox = d.outbox || []; d.outbox.push({ id: C.uid("ob"), clientId: req.clientId, template: req.template, sessionId: req.sessionId || "", sendAt: req.sendAt, status: "scheduled" }); save(d); return ok();
       case "outboxMove": C.byId(d.outbox, req.id).sendAt = req.sendAt; save(d); return ok();

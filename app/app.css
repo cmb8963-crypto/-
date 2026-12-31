@@ -254,3 +254,5 @@
 #chForm { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--border); background: #fff; } #chForm input { flex: 1; min-width: 0; }
 @media (max-width: 640px) { .ch-panel { left: 0; right: 0; bottom: 0; width: auto; height: 86dvh; border-radius: 20px 20px 0 0; } .ch-open { left: 12px; bottom: 12px; padding: 4px 6px; } }
 @media (prefers-reduced-motion: reduce) { .ch-robot .eyes { animation: none; } }
+.rec-link { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--cream); }
+.rec-link p { margin: 4px 0 0; }
