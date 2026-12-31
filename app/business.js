@@ -1367,10 +1367,15 @@
     var r = await App.call("previewEmail", { template: template, clientId: clientId, sessionId: sessionId });
     if (!r.ok) { UI.toast("לא ניתן להכין את המייל" + (r.message ? ": " + r.message : ""), true); return; }
     var waiting = Mailer.queue().filter(function (q) { return q.clientId === clientId && q.template === template && (q.sessionId || "") === (sessionId || ""); })[0];
-    var pdf = null;
+    var pdf = null, psm = null, editor = null;
+    function makePdf() { return Letterhead.make(EmailTemplates.summaryDoc(psm || {}, c.name), App.settings()); }
+    function pdfView(p) {
+      return h`<h4 style="margin:14px 0 6px">📎 הקובץ המצורף (${p.pages.length === 1 ? "עמוד אחד" : p.pages.length + " עמודים"})</h4>
+        <div class="pdf-pages">${p.pages.map(function (x, i) { return h`<img src="${x}" alt="עמוד ${i + 1}">`; })}</div>`;
+    }
     if (template === "summary") {
-      var psm = (App.db.summaries || []).filter(function (x) { return x.sessionId === sessionId; })[0];
-      try { pdf = await Letterhead.make(EmailTemplates.summaryDoc(psm || {}, c.name), App.settings()); }
+      psm = (App.db.summaries || []).filter(function (x) { return x.sessionId === sessionId; })[0];
+      try { pdf = await makePdf(); }
       catch (e) { UI.toast("לא ניתן להכין את קובץ ה-PDF. אפשר לרענן את הדף ולנסות שוב", true); return; }
     }
     var m = UI.modal({
@@ -1381,14 +1386,24 @@
         ${withNote ? h`<div class="small" style="margin-bottom:8px">✏️ אפשר ללחוץ על השורות המסומנות במסגרת בתוך המייל (הפנייה והמשפט הפותח) ולשנות אותן.</div>` : ""}
         ${template !== "summary" || r.recordings === undefined ? "" : r.recordings ? h`<div class="rec-link"><label class="check"><input type="checkbox" id="emRec" ${r.withRecording ? raw("checked") : ""}> <b>לצרף קישור להקלטה${r.recordings > 1 ? " (" + r.recordings + " חלקים)" : ""}</b></label>
           <p class="small muted">${r.withRecording ? "זו ההקלטה שהוספת בעצמך בסיכום. אם הדבקת קישור, כדאי לוודא שהוא משותף עם הלקוח." : h`ההקלטה תיפתח רק לכתובת <span class="ltr">${r.to}</span>. ייתכן שהלקוח יצטרך להיכנס עם הכתובת הזו כדי להאזין.`}</p></div>` : h`<p class="small muted" style="margin:0 0 10px">🎧 אין הקלטה שמורה לפגישה הזו.</p>`}
+        ${psm ? h`<div class="row" style="margin-bottom:8px"><button type="button" class="btn btn-outline btn-sm" id="emEdit">✏️ עריכת הסיכום</button></div>
+          <div class="de" id="emEditor" hidden></div>
+          <div class="row de-actions" id="emEditActions" hidden><button type="button" class="btn btn-primary" id="emEditSave">שמירת השינויים</button><button type="button" class="btn btn-ghost" id="emEditCancel">ביטול העריכה</button></div>` : ""}
         <iframe class="email-frame" sandbox="${withNote ? "allow-same-origin" : ""}" title="תצוגה מקדימה"></iframe>
-        ${pdf ? h`<h4 style="margin:14px 0 6px">📎 הקובץ המצורף (${pdf.pages.length === 1 ? "עמוד אחד" : pdf.pages.length + " עמודים"})</h4>
-          <div class="pdf-pages">${pdf.pages.map(function (p, i) { return h`<img src="${p}" alt="עמוד ${i + 1}">`; })}</div>` : ""}
+        ${pdf ? h`<div id="emPdf">${pdfView(pdf)}</div>` : ""}
         ${withNote ? h`<label class="check" style="margin-top:10px;display:flex"><input type="checkbox" id="emSaveGreet" checked> לזכור את הפנייה (השם) ללקוח הזה גם במיילים הבאים</label>
           <label class="check" style="margin-top:6px;display:flex"><input type="checkbox" id="emSaveIntro"> לשמור את המשפט הפותח לכל הלקוחות (גם במיילים הבאים)</label>` : ""}
         ${template === "welcome" ? h`<p class="small muted" style="margin-top:8px">הקישור לבחירת סיסמה במייל האמיתי אישי, חתום ותקף לשבוע.</p>` : ""}`,
       foot: h`<button class="btn btn-primary" data-send>שליחה עכשיו</button>${Mailer.on() ? h`<button class="btn btn-outline" data-later aria-expanded="false">🕒 תזמון</button>` : ""}<button class="btn btn-ghost" data-close>ביטול</button>
-        <div class="later" hidden>${Mailer.picker()}<button class="btn btn-primary" data-schedule>לתזמן את המייל</button></div>`
+        <div class="later" hidden>${Mailer.picker()}<button class="btn btn-primary" data-schedule>לתזמן את המייל</button></div>`,
+      // closing the window in the middle of editing must not throw the changes away
+      onClose: async function () {
+        var ed = editor; editor = null;
+        if (ed && ed.changed()) {
+          var row = ed.values();
+          if (await UI.confirm("השינויים עוד לא נשמרו", "לשמור את השינויים בסיכום?", "שמירה")) App.save("summaries", [row], { msg: "הסיכום נשמר" });
+        }
+      }
     });
     Mailer.bindPicker(m.el);
     if (m.$("[data-later]")) m.$("[data-later]").addEventListener("click", function () {
@@ -1413,6 +1428,49 @@
     var greetShown = null;
     frame.addEventListener("load", function () { if (greetShown === null) greetShown = editVal("greeting"); });
     var recBox = m.$("#emRec");
+    // editing the summary in place of the preview; nothing is sent while it is open
+    function editing(on) {
+      m.$("#emEditor").hidden = m.$("#emEditActions").hidden = !on;
+      frame.hidden = m.$("#emEdit").hidden = m.$(".modal-foot").hidden = on;
+      if (m.$("#emPdf")) m.$("#emPdf").hidden = on;
+      if (recBox) recBox.disabled = on;
+      if (!on) { editor = null; UI.setHtml(m.$("#emEditor"), ""); }
+    }
+    if (psm) {
+      m.$("#emEdit").addEventListener("click", function () {
+        var s = C.byId(App.db.sessions, sessionId) || {}, day = s.date ? C.fmtDate(s.date) : "";
+        editing(true);
+        editor = DocEditor.mount(m.$("#emEditor"), psm, c.name, day ? "פגישה מתאריך " + day : "");
+      });
+      m.$("#emEditCancel").addEventListener("click", async function () {
+        if (editor.changed() && !(await UI.confirm("ביטול העריכה", "לבטל את השינויים בלי לשמור?", "לבטל את השינויים", true))) return;
+        editing(false);
+      });
+      m.$("#emEditSave").addEventListener("click", async function () {
+        if (!editor.changed()) { editing(false); return; }
+        var btns = UI.$$("#emEditSave,#emEditCancel", m.el);
+        btns.forEach(function (b) { b.disabled = true; });
+        var saved = await App.save("summaries", [editor.values()], { msg: "הסיכום נשמר" });
+        btns.forEach(function (b) { b.disabled = false; });
+        if (!saved) return;       // the page stays open with the text, to try again
+        editing(false);
+        if (waiting) UI.toast("יש מייל מתוזמן עם הנוסח הקודם. הוא לא יישלח - צריך לתזמן מחדש", true);
+        await refresh();
+      });
+    }
+    // the preview and the PDF again, from the saved summary; no sending until both are ready
+    async function refresh() {
+      var btns = UI.$$("[data-send],[data-schedule],#emEdit", m.el);
+      btns.forEach(function (b) { b.disabled = true; });
+      psm = (App.db.summaries || []).filter(function (x) { return x.sessionId === sessionId; })[0];
+      var p = await App.call("previewEmail", { template: template, clientId: clientId, sessionId: sessionId, withRecording: recBox ? recBox.checked : undefined });
+      var fresh = null;
+      try { fresh = await makePdf(); } catch (e) {}
+      if (!p.ok || !fresh) { m.close(); UI.toast("השינויים נשמרו, אבל התצוגה לא התעדכנה. אפשר לפתוח את המייל שוב", true); return; }
+      frame.srcdoc = p.html; pdf = fresh;
+      UI.setHtml(m.$("#emPdf"), pdfView(pdf));
+      btns.forEach(function (b) { b.disabled = false; });
+    }
     if (recBox) recBox.addEventListener("change", async function () {
       // the preview always shows the e-mail exactly as it will be sent
       var btns = UI.$$("[data-send],[data-schedule]", m.el), want = recBox.checked;

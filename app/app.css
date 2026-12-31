@@ -96,6 +96,7 @@
 .month-nav button:hover { background: var(--cream-2); }
 .month-nav span { font-weight: 700; font-size: 14px; min-width: 110px; text-align: center; }
 
+.email-frame[hidden], .modal-foot[hidden], .de[hidden], .de-actions[hidden] { display: none; }
 .email-frame { width: 100%; height: 62vh; border: 1px solid var(--border); border-radius: 12px; background: var(--cream); }
 .drop { border: 2px dashed var(--gold-light); border-radius: 14px; padding: 26px; text-align: center; background: #FFFDF9; cursor: pointer; }
 .drop.over { border-color: var(--gold); background: var(--gold-wash); }
@@ -256,3 +257,25 @@
 @media (prefers-reduced-motion: reduce) { .ch-robot .eyes { animation: none; } }
 .rec-link { margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--cream); }
 .rec-link p { margin: 4px 0 0; }
+
+/* editing a summary as a page (doc-editor.js): the look of the summary e-mail */
+.de { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.de-tools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 8px; background: var(--cream); border-bottom: 1px solid var(--border); }
+.de-tools button { min-width: 38px; height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; cursor: pointer; font: inherit; font-size: 14px; }
+.de-tools button.on { background: var(--gold-wash); border-color: var(--gold); }
+.de-sep { width: 1px; height: 24px; margin: 0 4px; background: var(--border); }
+.de-scroll { height: 58vh; overflow-y: auto; background: #eef0f1; padding: 18px 10px; }
+.de-page { max-width: 640px; min-height: 100%; margin: 0 auto; background: #fff; padding: 24px 28px; font-family: Assistant, Heebo, Arial, sans-serif; text-align: right; color: #2b2b2b; }
+.de-date { margin-bottom: 6px; font-size: 15px; color: #96723F; user-select: none; }
+.de-doc { outline: none; min-height: 200px; font-size: 16.5px; line-height: 1.75; overflow-wrap: anywhere; }
+.de-doc h1 { margin: 0 0 12px; font-family: inherit; font-size: 24px; font-weight: 600; line-height: 1.3; color: #14202F; }
+.de-doc h2, .de-doc h3 { margin: 20px 0 4px; font-family: inherit; font-size: 18.5px; font-weight: 400; line-height: 1.35; color: #96723F; }
+.de-doc p { margin: 0 0 11px; }
+.de-doc ul, .de-doc ol { margin: 0 0 11px; padding: 0 20px 0 0; }
+.de-doc ul { list-style: disc; }
+.de-doc ol { list-style: decimal; }
+.de-doc li { margin-bottom: 7px; }
+.de-doc li::marker { color: #B8935A; }
+.de-doc b, .de-doc strong { font-weight: 600; color: #14202F; }
+.de-actions { margin: 10px 0; }
+.de-doc font { color: inherit; }   /* the browser keeps the bold colour after bold is switched off */
