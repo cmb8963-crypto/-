@@ -1107,6 +1107,7 @@ function buildEmail(template, clientId, opts) {
     if (!ctx.session && ctx.summary.sessionId) ctx.session = Core.byId(d.sessions, ctx.summary.sessionId);
     var recs = Core.meetingRecordings(d, clientId, opts.sessionId || ctx.summary.sessionId);
     if (Core.wantsRecording(opts.withRecording, recs)) ctx.recordings = recs.list;
+    ctx.oneThread = canThread();
   }
   var r = EmailTemplates.render(template, ctx);
   r.recordings = recs ? recs.list.length : 0; r.withRecording = !!ctx.recordings;
@@ -1129,18 +1130,65 @@ function sendTemplate(template, clientId, opts) {
   if (template === "summary" && opts.pdf) {
     var pdf = Utilities.base64Decode(String(opts.pdf));
     if (pdf.length > 15 * 1024 * 1024) throw new Error("קובץ ה-PDF גדול מדי");
-    mail.attachments = [Utilities.newBlob(pdf, "application/pdf", r.subject.replace(/[\\/:*?"<>|]/g, "_") + ".pdf")];
+    mail.attachments = [Utilities.newBlob(pdf, "application/pdf", r.fileName.replace(/[\\/:*?"<>|]/g, "_") + ".pdf")];
   }
-  if (template === "summary" && opts.pdfFileId) mail.attachments = [DriveApp.getFileById(opts.pdfFileId).getBlob().setName(r.subject.replace(/[\\/:*?"<>|]/g, "_") + ".pdf")];
-  MailApp.sendEmail(mail);
+  if (template === "summary" && opts.pdfFileId) mail.attachments = [DriveApp.getFileById(opts.pdfFileId).getBlob().setName(r.fileName.replace(/[\\/:*?"<>|]/g, "_") + ".pdf")];
+  var sent = template === "summary" && canThread() ? sendInThread(mail, clientId) : null;
+  if (!sent) MailApp.sendEmail(mail);
   var logId = Core.uid("em"), kept = saveEmailBody(logId, r.html);
-  upsertRows("email_log", [{ id: logId, clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.intro || opts.note || "").slice(0, 2000), hasBody: kept ? "true" : "" }]);
+  upsertRows("email_log", [{ id: logId, clientId: clientId, template: template, to: r.to, subject: r.subject, date: Core.ymdhm(new Date()), note: String(opts.intro || opts.note || "").slice(0, 2000), hasBody: kept ? "true" : "", gmailId: sent ? sent.id : "", threadId: sent ? sent.threadId : "" }]);
   if (template === "summary" && opts.sessionId) {
     var sm = readTable("summaries").filter(function (s) { return s.sessionId === opts.sessionId; })[0];
     if (sm) upsertRows("summaries", [{ id: sm.id, sentAt: Core.ymdhm(new Date()), shared: "true" }]);
   }
   audit("admin", "email " + template, clientId);
   return { ok: true, to: r.to };
+}
+// ---- all the summaries of one client in one e-mail conversation.
+// Needs the "Gmail API" service of the script editor. Without it every summary is sent by itself, as before.
+function canThread() { return typeof Gmail !== "undefined"; }
+// Run once by hand from the editor after adding the service: asks for the permission and changes nothing.
+function checkGmail() {
+  if (!canThread()) throw new Error("צריך להוסיף קודם את השירות Gmail API");
+  Logger.log("החיבור ל-Gmail עובד: " + Gmail.Users.getProfile("me").emailAddress);
+}
+function mimeWords(text) {     // header words in Hebrew, in short pieces as the mail standard asks
+  return (String(text).replace(/[\r\n]+/g, " ").match(/[\s\S]{1,20}/g) || []).map(function (p) { return "=?UTF-8?B?" + Utilities.base64Encode(p, Utilities.Charset.UTF_8) + "?="; }).join("\r\n ");
+}
+function mimeBody(b64) { return b64.replace(/.{76}/g, "$&\r\n"); }
+function mimeOf(mail, prev) {
+  var line = "sep" + Utilities.getUuid().replace(/-/g, ""), alt = "alt" + line, file = (mail.attachments || [])[0];
+  var part = function (type, text) { return "Content-Type: " + type + "; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" + mimeBody(Utilities.base64Encode(text, Utilities.Charset.UTF_8)) + "\r\n"; };
+  return "From: " + (mail.name ? mimeWords(mail.name) + " " : "") + "<" + Session.getEffectiveUser().getEmail() + ">\r\n" +
+    "To: " + String(mail.to).replace(/[\r\n]+/g, "") + "\r\nSubject: " + mimeWords(mail.subject) + "\r\n" +
+    (prev ? "In-Reply-To: " + prev.messageId + "\r\nReferences: " + prev.references + "\r\n" : "") +
+    "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"" + line + "\"\r\n\r\n" +
+    "--" + line + "\r\nContent-Type: multipart/alternative; boundary=\"" + alt + "\"\r\n\r\n" +
+    "--" + alt + "\r\n" + part("text/plain", mail.body) + "--" + alt + "\r\n" + part("text/html", mail.htmlBody) + "--" + alt + "--\r\n" +
+    (file ? "--" + line + "\r\nContent-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename*=UTF-8''" + encodeURIComponent(file.getName()) + "\r\n\r\n" + mimeBody(Utilities.base64Encode(file.getBytes())) + "\r\n" : "") +
+    "--" + line + "--\r\n";
+}
+// The last summary that went to this client's present address: { threadId, messageId, references }, or null = a new conversation.
+function lastInThread(to, subject, clientId) {
+  var row = readTable("email_log").filter(function (l) { return l.clientId === clientId && l.template === "summary" && l.gmailId && l.to === to && l.subject === subject; })
+    .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); })[0];
+  if (!row) return null;
+  try {
+    var m = Gmail.Users.Messages.get("me", row.gmailId, { format: "metadata", metadataHeaders: ["Message-ID", "References"] }), h = {};
+    m.payload.headers.forEach(function (x) { h[x.name.toLowerCase()] = String(x.value).replace(/\s+/g, " ").trim(); });
+    if (!h["message-id"]) return null;
+    var refs = (h.references ? h.references.split(" ") : []).concat(h["message-id"]);
+    return { threadId: m.threadId, messageId: h["message-id"], references: (refs.length > 12 ? [refs[0]].concat(refs.slice(-11)) : refs).join("\r\n ") };
+  } catch (e) { return null; }     // that e-mail was deleted for good
+}
+// Returns null when it did not try to send (too big), so that the usual way is used. An error while sending is thrown: never sent twice.
+function sendInThread(mail, clientId) {
+  var prev = lastInThread(mail.to, mail.subject, clientId), raw = mimeOf(mail, prev);
+  if (raw.length > 6 * 1024 * 1024) return null;
+  var msg = { raw: Utilities.base64EncodeWebSafe(raw, Utilities.Charset.UTF_8) };
+  if (prev) msg.threadId = prev.threadId;
+  var r = Gmail.Users.Messages.send(msg, "me");
+  return { id: r.id, threadId: r.threadId };
 }
 // A copy of every sent e-mail, kept in its own sheet (appended, never loaded with the rest of the data).
 function saveEmailBody(id, html) {

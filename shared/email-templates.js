@@ -351,12 +351,16 @@ var EmailTemplates = (function () {
   T.summary = function (x) {
     var s = x.session || {}, sm = x.summary || {}, d = summaryDoc(sm, x.client && x.client.name);
     function title(t) { return '<h1 style="margin:0 0 12px;font-family:' + SFONT + ';font-size:24px;font-weight:600;line-height:1.3;color:#14202F;">' + esc(t) + '</h1>'; }
-    var body = (d.title ? title(d.title) : "") + blocksHtml(d.main) +
+    var day = s.date ? Core.fmtDate(s.date) : "", name = "סיכום הפגישה" + (day ? " - " + day : "");
+    // all the summaries of a client share one subject (one conversation), so the date must be seen inside
+    var dated = x.oneThread && day && String(d.title || "").indexOf(day) === -1;
+    var body = (dated ? '<div style="margin:0 0 6px;font-family:' + SFONT + ';font-size:15px;color:' + C.goldDeep + ';">פגישה מתאריך ' + day + '</div>' : "") +
+      (d.title ? title(d.title) : "") + blocksHtml(d.main) +
       (!d.homework.length ? "" : d.homeworkApart ? '<div style="width:90px;border-top:2px solid ' + C.gold + ';margin:28px 0 22px;font-size:0;line-height:0;">&nbsp;</div>' + title("שיעורי בית") + blocksHtml(d.homework)
         : blocksHtml([{ type: "h", runs: [{ text: "שיעורי בית" }] }].concat(d.homework))) +
       // only when the owner ticked it for this e-mail
       (x.recordings || []).map(function (r, i, all) { return button("להקלטת הפגישה" + (all.length > 1 ? " - חלק " + (i + 1) : ""), r.url); }).join("");
-    return { subject: "סיכום הפגישה" + (s.date ? " - " + Core.fmtDate(s.date) : ""), html: letterLayout(x.st, d.title || "סיכום הפגישה", body) };
+    return { subject: x.oneThread ? "סיכומי הפגישות שלנו" : name, fileName: name, html: letterLayout(x.st, dated ? name : d.title || "סיכום הפגישה", body) };
   };
 
   // 6. Session invitation / confirmation

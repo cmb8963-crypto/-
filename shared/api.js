@@ -207,6 +207,7 @@ var DemoBackend = (function () {
         if (req.template === "summary") ctx.summary = d.summaries.filter(function (s) { return s.sessionId === req.sessionId; })[0] || {};
         var recs = req.template === "summary" ? C.meetingRecordings(d, req.clientId, req.sessionId) : { list: [] };
         if (C.wantsRecording(req.withRecording, recs)) ctx.recordings = recs.list;
+        ctx.oneThread = true;
         var r = EmailTemplates.render(req.template, ctx);
         if (a === "sendEmail") {
           if (ctx.recordings) (d.recordings || []).forEach(function (x) { if (recs.list.some(function (y) { return y.id === x.id; })) x.sharedAt = C.ymdhm(new Date()); });
