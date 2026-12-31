@@ -1147,11 +1147,6 @@ function sendTemplate(template, clientId, opts) {
 // ---- all the summaries of one client in one e-mail conversation.
 // Needs the "Gmail API" service of the script editor. Without it every summary is sent by itself, as before.
 function canThread() { return typeof Gmail !== "undefined"; }
-// Run once by hand from the editor after adding the service: asks for the permission and changes nothing.
-function checkGmail() {
-  if (!canThread()) throw new Error("צריך להוסיף קודם את השירות Gmail API");
-  Logger.log("החיבור ל-Gmail עובד: " + Gmail.Users.getProfile("me").emailAddress);
-}
 function mimeWords(text) {     // header words in Hebrew, in short pieces as the mail standard asks
   return (String(text).replace(/[\r\n]+/g, " ").match(/[\s\S]{1,20}/g) || []).map(function (p) { return "=?UTF-8?B?" + Utilities.base64Encode(p, Utilities.Charset.UTF_8) + "?="; }).join("\r\n ");
 }
@@ -1172,9 +1167,11 @@ function mimeOf(mail, prev) {
 function lastInThread(to, subject, clientId) {
   var row = readTable("email_log").filter(function (l) { return l.clientId === clientId && l.template === "summary" && l.gmailId && l.to === to && l.subject === subject; })
     .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); })[0];
-  if (!row) return null;
+  return row ? replyTo(row.gmailId) : null;
+}
+function replyTo(gmailId) {
   try {
-    var m = Gmail.Users.Messages.get("me", row.gmailId, { format: "metadata", metadataHeaders: ["Message-ID", "References"] }), h = {};
+    var m = Gmail.Users.Messages.get("me", gmailId, { format: "metadata", metadataHeaders: ["Message-ID", "References"] }), h = {};
     m.payload.headers.forEach(function (x) { h[x.name.toLowerCase()] = String(x.value).replace(/\s+/g, " ").trim(); });
     if (!h["message-id"]) return null;
     var refs = (h.references ? h.references.split(" ") : []).concat(h["message-id"]);
@@ -1183,7 +1180,10 @@ function lastInThread(to, subject, clientId) {
 }
 // Returns null when it did not try to send (too big), so that the usual way is used. An error while sending is thrown: never sent twice.
 function sendInThread(mail, clientId) {
-  var prev = lastInThread(mail.to, mail.subject, clientId), raw = mimeOf(mail, prev);
+  return sendReply(mail, lastInThread(mail.to, mail.subject, clientId));
+}
+function sendReply(mail, prev) {
+  var raw = mimeOf(mail, prev);
   if (raw.length > 6 * 1024 * 1024) return null;
   var msg = { raw: Utilities.base64EncodeWebSafe(raw, Utilities.Charset.UTF_8) };
   if (prev) msg.threadId = prev.threadId;
@@ -1596,4 +1596,17 @@ function importLegacy(spreadsheetId, force) {
   upsertRows("settings", [{ id: "legacyImported", value: "true" }, { id: "legacySheetId", value: spreadsheetId }]);
   audit("admin", "import_legacy", clients.length + "/" + sessions.length + "/" + payments.length);
   return { ok: true, clients: clients.length, sessions: sessions.length, payments: payments.length, charges: charges.length, expenses: expenses.length, adjusted: adjusted };
+}
+
+// Last in the file, so that it is last in the editor's list. Run by hand once, after adding the "Gmail API" service:
+// asks for the permission and sends the owner two samples that should arrive as one conversation. Touches no client and no data.
+function checkGmail() {
+  if (!canThread()) throw new Error("צריך להוסיף קודם את השירות Gmail API");
+  var me = Session.getEffectiveUser().getEmail(), mail = function (n) {
+    return { to: me, name: "בדיקת המערכת", subject: "[דוגמה] סיכומי הפגישות שלנו", body: "דוגמה " + n, htmlBody: '<div dir="rtl">דוגמה ' + n + " מתוך 2. שתי הדוגמאות צריכות להופיע בשרשור אחד.</div>" };
+  };
+  var first = sendReply(mail(1), null), prev = replyTo(first.id);
+  if (!prev) throw new Error("הדוגמה הראשונה נשלחה, אבל לא הצלחתי לקרוא אותה כדי להמשיך את השרשור");
+  var second = sendReply(mail(2), prev);
+  Logger.log(second.threadId === first.threadId ? "הכול תקין: שתי דוגמאות נשלחו אליך בשרשור אחד" : "הדוגמאות נשלחו, אבל לא באותו שרשור");
 }
