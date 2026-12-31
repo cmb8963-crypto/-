@@ -275,7 +275,7 @@ var Recorder = (function () {
       if (!res.ok) {
         r.phase = "failed";
         r.error = { unknown_action: "השרת עוד לא מעודכן להקלטות.", network: "אין חיבור לשרת.", auth: "צריך להתחבר שוב." }[res.error] || res.message || "השמירה לא הצליחה.";
-        release(r); refresh(); return;
+        release(r); refresh(); UI.toast("שמירת ההקלטה: " + r.error, true); return;
       }
       r.sent[p] = true; await keep(r);
       if (App.db) {
@@ -285,6 +285,7 @@ var Recorder = (function () {
     }
     await forget(r.id);
     r.phase = "done"; r.chunks = {}; release(r); refresh();
+    UI.toast("ההקלטה נשמרה ב-Drive");
     if (App.db) Notebook.afterSaved(r.sessionId);
   }
   function release(r) { if (r.unlock) { r.unlock(); r.unlock = null; } }
@@ -297,7 +298,6 @@ var Recorder = (function () {
     pending = pending.filter(function (x) { return x !== m; });
     rec = Object.assign({ acc: C.num(m.seconds) * 1000, since: 0, writes: Promise.resolve(), chunks: parts, recovered: true }, m);
     await upload(rec, parts);
-    if (rec.phase === "done") UI.toast("ההקלטה נשמרה ב-Drive");
   }
   async function dropPending(id) {
     var m = pendingRec(id) || (rec && rec.id === id && rec.phase === "failed" ? rec : null);

@@ -146,7 +146,7 @@ var App = (function () {
   function bumpIdle() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(function () {
-      if (Recorder.busy()) { bumpIdle(); return; }   // never sign out in the middle of a recorded meeting
+      if (Recorder.busy() || Notebook.busy()) { bumpIdle(); return; }   // never sign out in the middle of a recorded meeting, or of an upload
       if (token) logout("התנתקת אוטומטית לאחר חוסר פעילות");
     }, 30 * 60e3);
   }
@@ -310,6 +310,7 @@ var App = (function () {
         <div class="row" style="margin-top:14px"><button class="btn btn-primary" data-act="saveBooking">שמירה</button></div>
       </div>
       ${Mailer.settingsCard()}
+      ${Notify.settingsCard()}
       ${Notebook.settingsCard()}
       <div class="card"><div class="card-title"><h3>ייבוא מהגיליון הקיים ("ניהול יומן")</h3></div>
         <p class="small muted">מייבא לקוחות, יומן פגישות, יומן תשלומים והוצאות חודשיות. הייבוא רץ בתוך חשבון Google שלך - הנתונים לא עוברים דרך האתר.</p>

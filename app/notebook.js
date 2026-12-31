@@ -48,10 +48,12 @@ var Notebook = (function () {
     var list = rows(sessionId), c = list.length && App.client(list[0].clientId);
     if (!c || !c.notebookId) return;
     w = work[sessionId] = { busy: true, text: "", error: "" };
+    var did = false;
     try {
       for (var i = 0; i < list.length; i++) {
         var r = list[i];
         if (r.notebookSource && r.notebookState === "ACTIVE") continue;
+        did = true;
         if (!r.notebookSource) {
           w.text = "מעלה את ההקלטה למחברת..."; draw();
           var f = must(await App.call("recordingFile", { id: r.id }));
@@ -70,6 +72,8 @@ var Notebook = (function () {
     } catch (e) { w.error = String(e.message || e); }
     w.busy = false; w.sources = null;
     draw();
+    if (w.error) UI.toast("העברה לנוטבוק: " + w.error, true);
+    else if (did) UI.toast("ההקלטה מוכנה בנוטבוק. אפשר לבקש את הסיכום.");
   }
 
   // ---------------------------------------------------------------- the window
@@ -135,7 +139,7 @@ var Notebook = (function () {
     var mine = {}; rows(box.sessionId).forEach(function (r) { mine[r.notebookSource] = true; });
     var usable = (box.sources || []).filter(function (s) { return s.state !== "FAILED"; }).length;
     UI.setHtml(el, h`<div class="row"><h4>המחברת: ${c.notebookName || c.name}</h4><button class="linkish small" data-act="nbChange">החלפת מחברת</button></div>
-      ${w.busy ? h`<div class="rec-progress" role="progressbar" aria-label="מעלה"><i></i></div><p class="small muted">${w.text}</p>` : ""}
+      ${w.busy ? h`<div class="rec-progress" role="progressbar" aria-label="מעלה"><i></i></div><p class="small muted">${w.text}</p>${Notify.can() && !Notify.on() ? h`<button class="btn btn-outline btn-sm" data-act="noteOn">🔔 להודיע לי במחשב כשזה מסתיים</button>` : ""}` : ""}
       ${w.error ? h`<p class="rec-warn">${w.error}</p><div class="row"><button class="btn btn-outline btn-sm" data-act="nbRetry">לנסות שוב</button></div>` : ""}
       ${ready ? h`<div class="nb-list">${(box.sources || []).map(function (s) { return h`<div class="nb-src ${mine[s.name] ? "new" : ""}"><span>${s.title}</span><span class="small">${mine[s.name] ? "✓ ההקלטה הזאת" : ""}</span></div>`; })}</div>
         <h4>איזה סגנון סיכום?</h4><div class="row">${styles().map(function (s, i) { return h`<button class="btn btn-sm ${i === box.style ? "btn-primary" : "btn-outline"}" data-act="nbStyle" data-i="${i}" aria-pressed="${i === box.style}">${s.name}</button>`; })}</div>
@@ -232,5 +236,5 @@ var Notebook = (function () {
     App.setSetting("summaryStyles", list).then(function (ok) { if (ok) UI.toast("הסגנונות נשמרו"); });
   };
 
-  return { button: button, afterSaved: afterSaved, settingsCard: settingsCard, href: href };
+  return { button: button, afterSaved: afterSaved, settingsCard: settingsCard, href: href, busy: function () { return Object.keys(work).some(function (k) { return work[k].busy; }); } };
 })();

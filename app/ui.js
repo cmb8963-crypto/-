@@ -30,6 +30,7 @@ var UI = (function () {
     t.textContent = msg;
     box.appendChild(t);
     setTimeout(function () { t.remove(); }, bad ? 6000 : 3200);
+    if (window.Notify) Notify.said(msg, bad);
   }
 
   // ---- modal
