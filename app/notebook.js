@@ -36,6 +36,25 @@ var Notebook = (function () {
     } catch (e) { throw new Error("אין תשובה מהחיבור לנוטבוק. ייתכן שצריך לאשר אותו מחדש."); }
     return must(res);
   }
+  // Reads the recording piece by piece. A piece that got lost on the way is asked for again.
+  // A server that does not know pieces yet returns the whole file at once (no "size").
+  async function readFile(id, progress) {
+    var data = [], from = 0, f;
+    do {
+      for (var n = 0; ; n++) {
+        f = await App.call("recordingFile", { id: id, from: from });
+        if (f.ok || f.error !== "network" || n === 2) break;
+        await pause(1500);
+      }
+      must(f);
+      data.push(f.data);
+      if (f.size === undefined) break;
+      if (f.next <= from && f.next < f.size) throw new Error("קריאת ההקלטה מהשרת נעצרה באמצע.");
+      from = f.next;
+      progress(Math.round(from / (f.size || 1) * 100));
+    } while (from < f.size);
+    return { mimeType: f.mimeType, data: data.join("") };
+  }
   async function note(row, patch) {
     var r = must(await App.call("recordingSent", Object.assign({ id: row.id }, patch)));
     Object.assign(row, r.row);
@@ -55,8 +74,9 @@ var Notebook = (function () {
         if (r.notebookSource && r.notebookState === "ACTIVE") continue;
         did = true;
         if (!r.notebookSource) {
+          w.text = "קורא את ההקלטה מהשרת..."; draw();
+          var f = await readFile(r.id, function (p) { w.text = "קורא את ההקלטה מהשרת... " + p + "%"; draw(); });
           w.text = "מעלה את ההקלטה למחברת..."; draw();
-          var f = must(await App.call("recordingFile", { id: r.id }));
           var up = await bridge("upload", { notebook: c.notebookId, title: title(r), mimeType: f.mimeType, data: f.data });
           await note(r, { source: up.source.name, state: up.source.state || "PROCESSING" });
         }

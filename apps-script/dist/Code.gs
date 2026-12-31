@@ -2110,12 +2110,17 @@ var ADMIN_ACTIONS = {
     if (!url || !secret) return { ok: false, error: "no_notebook", message: "הנוטבוק עוד לא מחובר (הגדרות)" };
     return { ok: true, url: url, token: sign({ r: "notebook", exp: Date.now() + 10 * 60e3 }, secret) };
   },
-  // Only files listed in "recordings" can be read this way.
+  // Only files listed in "recordings" can be read this way. With "from" it returns one piece at a time,
+  // because a long recording is too much for a single answer. Pieces divide by 3, so their base64 joins cleanly.
   recordingFile: function (req) {
     var r = Core.byId(readTable("recordings"), req.id);
     if (!r) return { ok: false, error: "not_found", message: "ההקלטה לא נמצאה" };
-    var b = DriveApp.getFileById(r.fileId).getBlob();
-    return { ok: true, mimeType: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+    var b = DriveApp.getFileById(r.fileId).getBlob(), bytes = b.getBytes();
+    if (req.from === undefined) return { ok: true, mimeType: b.getContentType(), data: Utilities.base64Encode(bytes) };
+    var PIECE = 3 * 1024 * 1024, from = Number(req.from);
+    if (!(from >= 0) || from % 3 !== 0) return { ok: false, error: "bad_request" };
+    var next = Math.min(from + PIECE, bytes.length);
+    return { ok: true, mimeType: b.getContentType(), size: bytes.length, next: next, data: Utilities.base64Encode(bytes.slice(from, next)) };
   },
   recordingSent: function (req) {
     return withLock(function () {
